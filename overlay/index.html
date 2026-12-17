@@ -633,6 +633,25 @@
     const alertQueue = [];
     let alertShowing = false;
 
+    const SPECIES_LABEL = {
+      human: "Humans",
+      elf: "Elves",
+      orc: "Orcs",
+      dwarf: "Dwarves",
+    };
+
+    const SPECIES_COLOR = {
+      human: "#93c5fd",
+      elf: "#86efac",
+      orc: "#fca5a5",
+      dwarf: "#fde047",
+    };
+
+    function formatSpecies(sp, fallbackName) {
+      if (!sp || sp === "unknown") return fallbackName;
+      return SPECIES_LABEL[sp] || (sp.charAt(0).toUpperCase() + sp.slice(1));
+    }
+
     function fmtTime(sec) {
       const m = String(Math.floor(sec / 60)).padStart(2, "0");
       const s = String(sec % 60).padStart(2, "0");
@@ -751,16 +770,20 @@
       if (!s.kingdoms || s.kingdoms.length === 0) {
         kingdomRows.innerHTML = `<div class="lb-empty">No kingdoms formed yet</div>`;
       } else {
-        kingdomRows.innerHTML = s.kingdoms.slice(0, 4).map((k, i) => `
-          <div class="k-row">
-            <div class="k-left">
-              <span class="k-num">${i + 1}</span>
-              <span class="k-name">${esc(k.name)}</span>
-              ${k.atWar ? `<span class="k-war">WAR</span>` : ""}
+        kingdomRows.innerHTML = s.kingdoms.slice(0, 4).map((k, i) => {
+          const label = formatSpecies(k.species, k.name);
+          const color = SPECIES_COLOR[k.species] || "var(--parchment)";
+          return `
+            <div class="k-row">
+              <div class="k-left">
+                <span class="k-num">${i + 1}</span>
+                <span class="k-name" style="color:${color}">${esc(label)}</span>
+                ${k.atWar ? `<span class="k-war">WAR</span>` : ""}
+              </div>
+              <div class="k-pop">${k.population}</div>
             </div>
-            <div class="k-pop">${k.population}</div>
-          </div>
-        `).join("");
+          `;
+        }).join("");
       }
 
       const feed = (s.feed || []).slice(0, 5);

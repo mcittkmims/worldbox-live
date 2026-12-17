@@ -190,7 +190,9 @@ export interface OverlayStateSnapshot {
     healthMax: number;
   }>;
   kingdoms: Array<{
+    id: string;
     name: string;
+    species: string;
     population: number;
     warriors: number;
     atWar: boolean;

@@ -50,6 +50,7 @@ export class LiveDirector {
   private pollBusy = false;
   private lastBattleFocusAt = 0;
   private batchSupported = true;
+  private kingdomSpeciesCache = new Map<string, string>();
 
   constructor(wb: WorldBoxClient, state: LiveState, hooks: DirectorHooks) {
     this.wb = wb;
@@ -400,6 +401,12 @@ export class LiveDirector {
 
       try {
         this.state.kingdoms = await this.wb.listKingdoms();
+        for (const k of this.state.kingdoms) {
+          if (!this.kingdomSpeciesCache.has(k.id) && k.capital_x !== undefined && k.capital_y !== undefined) {
+            const sp = await this.detectSpeciesAt(k.capital_x, k.capital_y);
+            if (sp) this.kingdomSpeciesCache.set(k.id, sp);
+          }
+        }
       } catch {
         // Non-fatal
       }
@@ -656,12 +663,19 @@ export class LiveDirector {
         this.state.kingdoms = await this.wb.listKingdoms();
       }
 
-      // Support numeric kingdom selection: !join 1 .. !join 4 matching the overlay's Top 4 Kingdoms
+      // Support numeric kingdom selection (!join 1..4) OR species name (!join orc / !join elves)
       const topKingdoms = [...this.state.kingdoms].sort((a, b) => b.population - a.population).slice(0, 4);
       let resolvedName = kingdomQuery;
-      if (kingdomQuery && /^[1-4]$/.test(kingdomQuery.trim())) {
-        const idx = Number(kingdomQuery.trim()) - 1;
-        if (topKingdoms[idx]) resolvedName = topKingdoms[idx].name;
+      if (kingdomQuery) {
+        const q = kingdomQuery.trim().toLowerCase();
+        if (/^[1-4]$/.test(q)) {
+          const idx = Number(q) - 1;
+          if (topKingdoms[idx]) resolvedName = topKingdoms[idx].name;
+        } else {
+          const singular = q.replace(/ves$/, "f").replace(/s$/, "");
+          const bySpecies = topKingdoms.find((k) => this.kingdomSpeciesCache.get(k.id) === singular);
+          if (bySpecies) resolvedName = bySpecies.name;
+        }
       }
 
       const cities = (await this.wb.listCities()) as WbCity[];
@@ -821,7 +835,9 @@ export class LiveDirector {
       .sort((a, b) => b.population - a.population)
       .slice(0, 4)
       .map((k) => ({
+        id: k.id,
         name: k.name,
+        species: this.kingdomSpeciesCache.get(k.id) ?? "unknown",
         population: k.population,
         warriors: k.warriors,
         atWar: Boolean(k.wars && k.wars.length > 0),

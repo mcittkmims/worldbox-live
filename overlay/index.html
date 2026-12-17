@@ -1175,28 +1175,6 @@
       }
     }
 
-    // Soft copyright-free procedural medieval D-minor ambient harp/pad loop
-    function startAmbientBgm() {
-      if (bgmStarted) return;
-      bgmStarted = true;
-      const chords = [
-        [146.83, 220.0, 293.66, 349.23], // Dm
-        [130.81, 196.0, 261.63, 329.63], // C
-        [116.54, 174.61, 233.08, 293.66], // Bb
-        [110.0, 164.81, 220.0, 277.18], // A
-      ];
-      let step = 0;
-      const playBar = () => {
-        const notes = chords[step % chords.length];
-        step++;
-        notes.forEach((f, i) => playTone(f, 3.6, "sine", 0.018, i * 0.28));
-      };
-      setTimeout(() => {
-        playBar();
-        setInterval(playBar, 4000);
-      }, 1000);
-    }
-
     const ttsQueue = [];
     let ttsPlaying = false;
     function enqueueTts(url) {
@@ -1214,8 +1192,6 @@
       audio.onerror = () => setTimeout(pumpTts, 300);
       audio.play().catch(() => setTimeout(pumpTts, 300));
     }
-
-    startAmbientBgm();
 
     function showAlert(a) {
       if (alertQueue.length >= 6) alertQueue.shift();

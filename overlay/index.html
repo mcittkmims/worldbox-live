@@ -3,8 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=1080, height=1920, initial-scale=1.0" />
-  <title>WorldBox Live — OBS Overlay (1080×1920)</title>
+  <title>WorldBox Live — Overlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=VT323&display=swap" rel="stylesheet" />
   <style>
+    :root {
+      --ink: #14100d;
+      --wood-dark: #261f19;
+      --wood-mid: #352b22;
+      --wood-light: #564536;
+      --wood-edge: #6e5946;
+      --parchment: #f4ebd0;
+      --stone: #b8aa90;
+      --gold: #f4c542;
+      --gold-hi: #ffe885;
+      --gold-lo: #9c6a14;
+      --green: #59c135;
+      --green-hi: #8ae85c;
+      --red: #d93b3b;
+      --red-hi: #ff6b6b;
+      --amber: #e68a2e;
+    }
+
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
@@ -13,12 +34,42 @@
       height: 1920px;
       background: transparent;
       overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      color: #f8fafc;
+      font-family: "Silkscreen", "Courier New", monospace;
+      color: var(--parchment);
       user-select: none;
+      image-rendering: pixelated;
+      -webkit-font-smoothing: none;
     }
 
-    /* 1. Floating Nametags Layer */
+    /* Authentic WorldBox stepped pixel wood-and-stone panel */
+    .wb-panel {
+      background: var(--wood-dark);
+      border: 4px solid var(--ink);
+      box-shadow:
+        inset 3px 3px 0 var(--wood-light),
+        inset -3px -3px 0 #17120e,
+        0 6px 0 rgba(0, 0, 0, 0.55);
+    }
+
+    .wb-panel-gold {
+      background: var(--wood-dark);
+      border: 4px solid var(--ink);
+      box-shadow:
+        inset 3px 3px 0 var(--gold),
+        inset -3px -3px 0 var(--gold-lo),
+        0 8px 0 rgba(0, 0, 0, 0.65);
+    }
+
+    .px-icon {
+      width: 18px;
+      height: 18px;
+      display: inline-block;
+      vertical-align: -3px;
+      shape-rendering: crispEdges;
+      flex-shrink: 0;
+    }
+
+    /* 1. INSTANT Floating Nametags (0ms transition, GPU translate3d) */
     #nametags {
       position: absolute;
       inset: 0;
@@ -28,289 +79,314 @@
 
     .nametag {
       position: absolute;
-      transform: translate(-50%, -125%);
-      transition: left 180ms linear, top 180ms linear;
+      left: 0;
+      top: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 3px;
-      will-change: left, top;
+      will-change: transform;
+      /* NO transition — locked frame-for-frame to unit position */
     }
 
-    .nametag-pill {
+    .nt-row {
       display: flex;
       align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(15, 23, 42, 0.86);
-      border: 2px solid rgba(255, 255, 255, 0.35);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
-      font-size: 18px;
-      font-weight: 800;
-      letter-spacing: 0.2px;
+      gap: 5px;
       white-space: nowrap;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
     }
 
-    .nametag.spotlight .nametag-pill {
-      border-color: #facc15;
-      background: rgba(30, 27, 75, 0.94);
-      box-shadow: 0 0 22px rgba(250, 204, 21, 0.65);
-      font-size: 21px;
+    .nt-name {
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: 0.4px;
+      text-shadow:
+        -2px 0 0 var(--ink),
+         2px 0 0 var(--ink),
+         0 -2px 0 var(--ink),
+         0  2px 0 var(--ink),
+        -2px -2px 0 var(--ink),
+         2px -2px 0 var(--ink),
+        -2px  2px 0 var(--ink),
+         2px  2px 0 var(--ink),
+         0  4px 0 rgba(0, 0, 0, 0.6);
     }
 
-    .nametag-kills {
-      font-size: 14px;
-      padding: 1px 6px;
-      border-radius: 999px;
-      background: rgba(239, 68, 68, 0.85);
+    .nametag.spotlight .nt-name {
+      font-size: 19px;
+      color: var(--gold-hi);
+    }
+
+    .nt-kills {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 1px 5px;
+      background: var(--red);
+      border: 2px solid var(--ink);
       color: #fff;
+      text-shadow: 1px 1px 0 var(--ink);
     }
 
-    .nametag-hp-track {
-      width: 78px;
-      height: 6px;
-      border-radius: 999px;
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      overflow: hidden;
+    .nt-hp {
+      width: 58px;
+      height: 8px;
+      background: #14100d;
+      border: 2px solid var(--ink);
+      padding: 1px;
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
     }
 
-    .nametag-hp-fill {
+    .nt-hp-fill {
       height: 100%;
-      background: #22c55e;
-      transition: width 200ms ease;
+      background: var(--green);
+      box-shadow: inset 0 2px 0 var(--green-hi);
     }
 
-    .nametag-arrow {
+    .nt-pointer {
+      display: none;
       width: 0;
       height: 0;
       border-left: 6px solid transparent;
       border-right: 6px solid transparent;
-      border-top: 7px solid rgba(255, 255, 255, 0.7);
+      border-top: 7px solid var(--gold-hi);
+      filter: drop-shadow(0 2px 0 var(--ink));
     }
 
-    .nametag.spotlight .nametag-arrow {
-      border-top-color: #facc15;
+    .nametag.spotlight .nt-pointer {
+      display: block;
     }
 
     /* 2. Top Safe-Zone HUD */
     .top-bar {
       position: absolute;
-      top: 48px;
-      left: 36px;
-      right: 36px;
+      top: 34px;
+      left: 28px;
+      right: 28px;
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      gap: 20px;
+      gap: 16px;
       z-index: 20;
     }
 
-    .glass {
-      background: rgba(15, 23, 42, 0.78);
-      backdrop-filter: blur(10px);
-      border: 1.5px solid rgba(255, 255, 255, 0.16);
-      border-radius: 18px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-    }
-
-    .status-stack {
+    .left-col {
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      max-width: 540px;
-    }
-
-    .live-pill {
-      display: inline-flex;
-      align-items: center;
       gap: 10px;
-      padding: 10px 18px;
-      font-size: 20px;
-      font-weight: 800;
+      width: 410px;
     }
 
-    .live-dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: #ef4444;
-      box-shadow: 0 0 12px #ef4444;
-      animation: pulse 1.4s infinite;
-    }
-
-    .live-dot.offline {
-      background: #f59e0b;
-      box-shadow: 0 0 12px #f59e0b;
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.45; transform: scale(0.85); }
-    }
-
-    .cam-label {
-      font-size: 17px;
-      font-weight: 600;
-      color: #cbd5e1;
-      padding: 8px 16px;
-      display: inline-block;
-    }
-
-    .commands-card {
-      padding: 14px 18px;
-      text-align: right;
-    }
-
-    .commands-title {
-      font-size: 14px;
-      font-weight: 800;
-      letter-spacing: 1px;
-      text-transform: uppercase;
-      color: #facc15;
-      margin-bottom: 6px;
-    }
-
-    .commands-list {
+    .status-strip {
       display: flex;
-      flex-direction: column;
-      gap: 4px;
-      font-size: 17px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      font-size: 14px;
       font-weight: 700;
     }
 
-    .cmd {
-      color: #38bdf8;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    .live-group {
+      display: flex;
+      align-items: center;
+      gap: 9px;
     }
 
-    /* 3. Top 5 Viewer Heroes Leaderboard */
+    .live-sq {
+      width: 12px;
+      height: 12px;
+      background: var(--red);
+      border: 2px solid var(--ink);
+      box-shadow: inset 2px 2px 0 var(--red-hi);
+      animation: blink 1.2s steps(2, start) infinite;
+    }
+
+    .live-sq.offline {
+      background: var(--amber);
+      box-shadow: none;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    .cam-strip {
+      padding: 7px 12px;
+      font-family: "VT323", monospace;
+      font-size: 24px;
+      letter-spacing: 0.5px;
+      color: var(--gold-hi);
+      text-shadow: 2px 2px 0 var(--ink);
+      background: rgba(20, 16, 13, 0.78);
+      border: 3px solid var(--ink);
+      border-left: 5px solid var(--gold);
+    }
+
+    /* Compact Leaderboard Scroll */
     .leaderboard {
-      position: absolute;
-      top: 190px;
-      left: 36px;
-      width: 390px;
-      padding: 14px 18px;
-      z-index: 20;
+      padding: 12px 14px;
     }
 
-    .section-title {
-      font-size: 15px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      color: #94a3b8;
-      margin-bottom: 10px;
+    .panel-head {
       display: flex;
       justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      border-bottom: 3px solid var(--wood-light);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--gold);
+      text-shadow: 2px 2px 0 var(--ink);
     }
 
     .lb-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 6px 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      font-size: 18px;
-      font-weight: 700;
+      padding: 5px 4px;
+      font-family: "VT323", monospace;
+      font-size: 25px;
+      line-height: 1.1;
+      text-shadow: 2px 2px 0 var(--ink);
+      border-bottom: 2px solid rgba(86, 69, 54, 0.45);
     }
 
     .lb-row:last-child { border-bottom: none; }
-    .lb-name { display: flex; align-items: center; gap: 8px; }
-    .lb-rank { color: #facc15; width: 22px; }
-    .lb-meta { font-size: 15px; color: #cbd5e1; font-weight: 600; }
-    .lb-empty { font-size: 16px; color: #94a3b8; padding: 6px 0; }
+    .lb-name { display: flex; align-items: center; gap: 7px; }
+    .lb-rank { color: var(--gold); min-width: 26px; }
+    .lb-meta { color: var(--stone); font-size: 22px; }
+    .lb-empty {
+      font-family: "VT323", monospace;
+      font-size: 23px;
+      color: var(--stone);
+      padding: 4px 0;
+    }
 
-    /* 4. Center Pop-up Alert Banner */
+    /* Top-Right Wooden Command Sign */
+    .cmd-sign {
+      padding: 12px 16px;
+      min-width: 300px;
+    }
+
+    .cmd-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-family: "VT323", monospace;
+      font-size: 24px;
+      line-height: 1.15;
+      text-shadow: 2px 2px 0 var(--ink);
+    }
+
+    .cmd-key {
+      color: var(--gold-hi);
+      font-weight: 700;
+      margin-right: 6px;
+    }
+
+    /* 3. Center Pop-up Decree Banner */
     #alert-banner {
       position: absolute;
-      top: 470px;
+      top: 475px;
       left: 50%;
-      transform: translate(-50%, -20px) scale(0.95);
+      transform: translate(-50%, -14px);
       opacity: 0;
-      transition: opacity 260ms ease, transform 260ms ease;
-      min-width: 620px;
-      max-width: 940px;
-      padding: 20px 30px;
+      transition: opacity 150ms steps(4, end), transform 150ms steps(4, end);
+      min-width: 580px;
+      max-width: 920px;
+      padding: 18px 28px;
       text-align: center;
-      border-width: 2.5px;
       z-index: 30;
       pointer-events: none;
     }
 
     #alert-banner.visible {
       opacity: 1;
-      transform: translate(-50%, 0) scale(1);
+      transform: translate(-50%, 0);
     }
 
     #alert-title {
-      font-size: 32px;
-      font-weight: 900;
-      letter-spacing: 0.3px;
-      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--gold-hi);
+      text-shadow: 3px 3px 0 var(--ink);
     }
 
     #alert-subtitle {
       margin-top: 6px;
-      font-size: 20px;
-      font-weight: 600;
-      color: #e2e8f0;
+      font-family: "VT323", monospace;
+      font-size: 28px;
+      color: var(--parchment);
+      text-shadow: 2px 2px 0 var(--ink);
     }
 
-    /* 5. Bottom-Safe Zone (Kept above YouTube Shorts Live bottom 360px UI) */
+    /* 4. Bottom-Safe Zone (above YouTube Vertical Live 360px chat/title UI) */
     .bottom-dock {
       position: absolute;
       bottom: 370px;
-      left: 36px;
-      right: 36px;
+      left: 28px;
+      right: 28px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
       z-index: 20;
     }
 
     .feed {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      padding: 0 6px;
+      gap: 5px;
     }
 
     .feed-item {
       align-self: flex-start;
-      padding: 7px 14px;
-      border-radius: 12px;
-      background: rgba(15, 23, 42, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      font-size: 17px;
-      font-weight: 700;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+      padding: 4px 12px;
+      background: rgba(20, 16, 13, 0.84);
+      border: 3px solid var(--ink);
+      border-left: 5px solid var(--wood-edge);
+      font-family: "VT323", monospace;
+      font-size: 24px;
+      line-height: 1.15;
+      color: var(--parchment);
+      text-shadow: 2px 2px 0 var(--ink);
     }
 
+    .feed-item.death { border-left-color: var(--red); }
+    .feed-item.king { border-left-color: var(--gold); color: var(--gold-hi); }
+    .feed-item.disaster { border-left-color: var(--amber); }
+    .feed-item.spawn { border-left-color: var(--green); }
+
+    /* World Decree Poll Panel */
     .poll-card {
-      padding: 16px 20px;
+      padding: 14px 16px;
     }
 
     .poll-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 3px solid var(--wood-light);
     }
 
     .poll-title {
-      font-size: 19px;
-      font-weight: 900;
-      color: #f8fafc;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--gold);
+      text-shadow: 2px 2px 0 var(--ink);
     }
 
     .poll-timer {
-      font-size: 20px;
-      font-weight: 900;
-      color: #facc15;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--gold-hi);
+      background: #17120e;
+      border: 3px solid var(--ink);
+      padding: 3px 10px;
+      text-shadow: 2px 2px 0 var(--ink);
     }
 
     .poll-grid {
@@ -322,43 +398,51 @@
     .poll-opt {
       position: relative;
       overflow: hidden;
-      padding: 11px 14px;
-      border-radius: 12px;
-      background: rgba(30, 41, 59, 0.82);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 8px 12px;
+      background: #1b1612;
+      border: 3px solid var(--ink);
+      box-shadow: inset 2px 2px 0 #332920;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 18px;
-      font-weight: 700;
+      font-family: "VT323", monospace;
+      font-size: 26px;
+      text-shadow: 2px 2px 0 var(--ink);
     }
 
     .poll-fill {
       position: absolute;
       inset: 0;
       width: 0%;
-      background: linear-gradient(90deg, rgba(99, 102, 241, 0.55), rgba(56, 189, 248, 0.45));
-      transition: width 300ms ease;
+      background: var(--gold-lo);
+      box-shadow: inset 0 4px 0 var(--gold);
+      opacity: 0.72;
+      transition: width 220ms steps(8, end);
       z-index: 0;
     }
 
     .poll-opt-text, .poll-opt-pct {
       position: relative;
       z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
 
     .poll-key {
       display: inline-block;
-      width: 24px;
-      height: 24px;
-      line-height: 24px;
+      width: 26px;
+      height: 26px;
+      line-height: 22px;
       text-align: center;
-      border-radius: 6px;
-      background: rgba(250, 204, 21, 0.92);
-      color: #0f172a;
-      font-weight: 900;
-      margin-right: 8px;
-      font-size: 15px;
+      background: var(--gold);
+      border: 2px solid var(--ink);
+      box-shadow: inset 2px 2px 0 var(--gold-hi), inset -2px -2px 0 var(--gold-lo);
+      color: var(--ink);
+      font-family: "Silkscreen", monospace;
+      font-size: 14px;
+      font-weight: 700;
+      text-shadow: none;
     }
   </style>
 </head>
@@ -366,35 +450,48 @@
   <div id="nametags"></div>
 
   <div class="top-bar">
-    <div class="status-stack">
-      <div class="glass live-pill">
-        <span id="live-dot" class="live-dot offline"></span>
-        <span id="live-status">CONNECTING TO WORLDBOX...</span>
+    <div class="left-col">
+      <div class="wb-panel status-strip">
+        <div class="live-group">
+          <span id="live-sq" class="live-sq offline"></span>
+          <span id="live-status">CONNECTING...</span>
+        </div>
+        <span id="hero-count" style="color: var(--gold-hi)">0 ALIVE</span>
       </div>
-      <div id="cam-label" class="glass cam-label">Auto-Cam · Waiting for world</div>
+
+      <div id="cam-label" class="cam-strip">AUTO-CAM · SCANNING WORLD</div>
+
+      <div class="wb-panel leaderboard">
+        <div class="panel-head">
+          <span>
+            <svg class="px-icon" viewBox="0 0 16 16"><path fill="#f4c542" d="M2 12h12v2H2zm0-8h2v3h2V4h4v3h2V4h2v7H2z"/><path fill="#ffe885" d="M7 4h2v2H7zM2 4h1v2H2zm11 0h1v2h-1z"/></svg>
+            TOP HEROES
+          </span>
+          <span style="color: var(--stone)">KILLS · AGE</span>
+        </div>
+        <div id="lb-rows">
+          <div class="lb-empty">Type !spawn in chat to join!</div>
+        </div>
+      </div>
     </div>
 
-    <div class="glass commands-card">
-      <div class="commands-title">Chat Plays God</div>
-      <div class="commands-list">
-        <div><span class="cmd">!spawn</span> Join as a Hero</div>
-        <div><span class="cmd">1 - 4</span> Vote Next Disaster</div>
-        <div><span class="cmd">!me</span> / <span class="cmd">!cam</span> Find Yourself</div>
+    <div class="wb-panel cmd-sign">
+      <div class="panel-head" style="margin-bottom:6px;padding-bottom:6px;">
+        <span>
+          <svg class="px-icon" viewBox="0 0 16 16"><path fill="#d4d4d8" d="M11 2h3v3h-1v1h-1v1h-1v1h-1v1H9v1H8V9h1V8h1V7h1V6h1V5h-1z"/><path fill="#f4c542" d="M5 8h2v1h1v2H7v-1H6v1H5V9H4V8z"/><path fill="#8b5a2b" d="M3 11h2v2H3zm-1 2h2v2H2z"/></svg>
+          CHAT COMMANDS
+        </span>
+      </div>
+      <div class="cmd-list">
+        <div><span class="cmd-key">!spawn</span>Enter the World</div>
+        <div><span class="cmd-key">1 - 4</span>Vote Disaster</div>
+        <div><span class="cmd-key">!me</span>Check Your Stats</div>
+        <div><span class="cmd-key">!cam</span>Follow Your Hero</div>
       </div>
     </div>
   </div>
 
-  <div class="glass leaderboard">
-    <div class="section-title">
-      <span>🏆 Top Viewer Heroes</span>
-      <span id="hero-count">0 Alive</span>
-    </div>
-    <div id="lb-rows">
-      <div class="lb-empty">Type !spawn in chat to enter the world!</div>
-    </div>
-  </div>
-
-  <div id="alert-banner" class="glass">
+  <div id="alert-banner" class="wb-panel-gold">
     <div id="alert-title"></div>
     <div id="alert-subtitle"></div>
   </div>
@@ -402,9 +499,9 @@
   <div class="bottom-dock">
     <div id="feed" class="feed"></div>
 
-    <div class="glass poll-card">
+    <div class="wb-panel poll-card">
       <div class="poll-header">
-        <div class="poll-title">🗳️ VOTE NEXT DISASTER — Type 1, 2, 3 or 4</div>
+        <div class="poll-title">VOTE NEXT DISASTER (TYPE 1 - 4)</div>
         <div id="poll-timer" class="poll-timer">02:00</div>
       </div>
       <div id="poll-grid" class="poll-grid"></div>
@@ -414,8 +511,11 @@
   <script>
     const W = 1080;
     const H = 1920;
+
+    const CROWN_SVG = `<svg class="px-icon" viewBox="0 0 16 16"><path fill="#f4c542" d="M2 12h12v2H2zm0-8h2v3h2V4h4v3h2V4h2v7H2z"/><path fill="#ffe885" d="M7 4h2v2H7z"/></svg>`;
+
     const nametagsEl = document.getElementById("nametags");
-    const liveDot = document.getElementById("live-dot");
+    const liveSq = document.getElementById("live-sq");
     const liveStatus = document.getElementById("live-status");
     const camLabel = document.getElementById("cam-label");
     const heroCount = document.getElementById("hero-count");
@@ -442,6 +542,10 @@
       }[c]));
     }
 
+    function stripEmoji(str) {
+      return String(str).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
+    }
+
     function renderNametags(list) {
       const seen = new Set();
       for (const t of list) {
@@ -451,35 +555,38 @@
           node = document.createElement("div");
           node.className = "nametag";
           node.innerHTML = `
-            <div class="nametag-pill">
+            <div class="nt-row">
+              <span class="nt-crown" style="display:none">${CROWN_SVG}</span>
               <span class="nt-name"></span>
-              <span class="nametag-kills" style="display:none"></span>
+              <span class="nt-kills" style="display:none"></span>
             </div>
-            <div class="nametag-hp-track"><div class="nametag-hp-fill"></div></div>
-            <div class="nametag-arrow"></div>
+            <div class="nt-hp"><div class="nt-hp-fill"></div></div>
+            <div class="nt-pointer"></div>
           `;
           nametagsEl.appendChild(node);
           tagNodes.set(t.unitId, node);
         }
+
+        const x = Math.round(t.nx * W);
+        const y = Math.round(t.ny * H);
+        node.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -145%)`;
         node.classList.toggle("spotlight", Boolean(t.isSpotlight));
-        node.style.left = `${Math.round(t.nx * W)}px`;
-        node.style.top = `${Math.round(t.ny * H)}px`;
 
-        const nameEl = node.querySelector(".nt-name");
-        nameEl.textContent = `${t.king ? "👑 " : ""}${t.username}`;
+        node.querySelector(".nt-crown").style.display = t.king ? "inline-block" : "none";
+        node.querySelector(".nt-name").textContent = t.username;
 
-        const killsEl = node.querySelector(".nametag-kills");
+        const killsEl = node.querySelector(".nt-kills");
         if (t.kills > 0) {
           killsEl.style.display = "inline-block";
-          killsEl.textContent = `⚔️ ${t.kills}`;
+          killsEl.textContent = `${t.kills}K`;
         } else {
           killsEl.style.display = "none";
         }
 
         const pct = t.healthMax > 0 ? Math.max(0, Math.min(100, (t.health / t.healthMax) * 100)) : 100;
-        const fill = node.querySelector(".nametag-hp-fill");
+        const fill = node.querySelector(".nt-hp-fill");
         fill.style.width = `${pct}%`;
-        fill.style.background = pct > 55 ? "#22c55e" : pct > 25 ? "#f59e0b" : "#ef4444";
+        fill.style.background = pct > 55 ? "#59c135" : pct > 25 ? "#f4c542" : "#d93b3b";
       }
 
       for (const [id, node] of tagNodes.entries()) {
@@ -491,31 +598,32 @@
     }
 
     function renderState(s) {
-      liveDot.classList.toggle("offline", !s.connected);
-      liveStatus.textContent = s.connected
-        ? `LIVE · ${s.stats.activeViewers} HEROES IN WORLD`
-        : "WAITING FOR WORLDBOX...";
-      camLabel.textContent = s.cameraFocusLabel || "Auto-Cam";
-      heroCount.textContent = `${s.stats.activeViewers} Alive`;
+      liveSq.classList.toggle("offline", !s.connected);
+      liveStatus.textContent = s.connected ? "LIVE · CHAT PLAYS GOD" : "WAITING FOR WORLDBOX";
+      heroCount.textContent = `${s.stats.activeViewers} ALIVE`;
+      camLabel.textContent = stripEmoji(s.cameraFocusLabel || "AUTO-CAM").toUpperCase();
 
       renderNametags(s.nametags || []);
 
       if (!s.leaderboard || s.leaderboard.length === 0) {
-        lbRows.innerHTML = `<div class="lb-empty">Type !spawn in chat to enter the world!</div>`;
+        lbRows.innerHTML = `<div class="lb-empty">Type !spawn in chat to enter!</div>`;
       } else {
         lbRows.innerHTML = s.leaderboard.map((h, i) => `
           <div class="lb-row">
             <div class="lb-name">
               <span class="lb-rank">#${i + 1}</span>
-              <span>${h.king ? "👑 " : ""}${esc(h.username)}</span>
+              ${h.king ? CROWN_SVG : ""}
+              <span>${esc(h.username)}</span>
             </div>
-            <div class="lb-meta">⚔️ ${h.kills} · Age ${h.age}</div>
+            <div class="lb-meta">${h.kills}K · ${h.age}Y</div>
           </div>
         `).join("");
       }
 
-      const feed = (s.feed || []).slice(0, 4);
-      feedEl.innerHTML = feed.map((f) => `<div class="feed-item">${esc(f.text)}</div>`).join("");
+      const feed = (s.feed || []).slice(0, 3);
+      feedEl.innerHTML = feed
+        .map((f) => `<div class="feed-item ${esc(f.kind)}">${esc(stripEmoji(f.text))}</div>`)
+        .join("");
 
       if (s.poll) {
         pollTimer.textContent = fmtTime(s.poll.remainingSeconds);
@@ -525,7 +633,7 @@
           return `
             <div class="poll-opt">
               <div class="poll-fill" style="width:${pct}%"></div>
-              <div class="poll-opt-text"><span class="poll-key">${o.key}</span>${o.emoji} ${esc(o.label)}</div>
+              <div class="poll-opt-text"><span class="poll-key">${o.key}</span>${esc(o.label)}</div>
               <div class="poll-opt-pct">${o.votes > 0 ? `${pct}%` : ""}</div>
             </div>
           `;
@@ -534,14 +642,13 @@
     }
 
     function showAlert(a) {
-      alertTitle.textContent = a.title;
-      alertSubtitle.textContent = a.subtitle || "";
-      alertBanner.style.borderColor = a.accent || "#38bdf8";
+      alertTitle.textContent = stripEmoji(a.title).toUpperCase();
+      alertSubtitle.textContent = stripEmoji(a.subtitle || "");
       alertBanner.classList.add("visible");
       if (alertTimeout) clearTimeout(alertTimeout);
       alertTimeout = setTimeout(() => {
         alertBanner.classList.remove("visible");
-      }, a.durationMs || 4000);
+      }, a.durationMs || 3800);
     }
 
     function connect() {
@@ -554,7 +661,7 @@
           else if (msg.type === "alert") showAlert(msg.data);
         } catch {}
       };
-      ws.onclose = () => setTimeout(connect, 1500);
+      ws.onclose = () => setTimeout(connect, 1000);
     }
 
     connect();

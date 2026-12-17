@@ -128,6 +128,30 @@ export class WorldBoxClient {
     return this.callTool<WbScreenPoint>("screen_point", { x, y });
   }
 
+  unitsScreenState(unitIds: string[]) {
+    return this.callTool<{
+      screen_width: number;
+      screen_height: number;
+      focused: boolean;
+      units: Array<{
+        id: string;
+        alive: boolean;
+        x?: number;
+        y?: number;
+        px?: number;
+        py?: number;
+        on_screen?: boolean;
+        age?: number;
+        level?: number;
+        health?: number;
+        health_max?: number;
+        kills?: number;
+        king?: boolean;
+        kingdom?: string;
+      }>;
+    }>("units_screen_state", { unit_ids: unitIds }, 2500);
+  }
+
   cameraFollow(unitId?: string, zoom?: number) {
     const args: Record<string, unknown> = {};
     if (unitId) args.unit_id = unitId;
@@ -135,10 +159,10 @@ export class WorldBoxClient {
     return this.callTool("camera_follow", args);
   }
 
-  cameraGoto(x: number, y: number, zoom?: number, seconds = 0.8) {
-    const args: Record<string, unknown> = { x, y, seconds };
+  cameraGoto(x: number, y: number, zoom?: number, duration = 0.8) {
+    const args: Record<string, unknown> = { x, y, duration };
     if (zoom !== undefined) args.zoom = zoom;
-    return this.callTool("camera_goto", args);
+    return this.callTool("camera_set", args);
   }
 
   findAction() {
@@ -165,8 +189,9 @@ export class WorldBoxClient {
     return this.callTool("use_power", { id, x: Math.round(x), y: Math.round(y), ...extra });
   }
 
-  setWindow(preset: "vertical" | "wide" | "square" | "fullscreen") {
-    return this.callTool("set_window", { preset });
+  setWindow(shape: "vertical" | "wide" | "square" | "fullscreen") {
+    if (shape === "fullscreen") return this.callTool("set_window", { fullscreen: true });
+    return this.callTool("set_window", { shape });
   }
 
   uiSet(visible: boolean) {

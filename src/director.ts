@@ -25,6 +25,11 @@ const PLAYABLE_SPECIES: Record<string, string> = {
 const DEFAULT_SPECIES = ["human", "elf", "orc", "dwarf"];
 const HERO_TRAITS = ["blessed", "strong", "agile", "tough", "giant", "fast", "regeneration"];
 
+function formatKingdom(raw?: string): string {
+  if (!raw || raw.startsWith("nomads_")) return "Wilderness";
+  return raw;
+}
+
 export interface DirectorHooks {
   onState: (snapshot: OverlayStateSnapshot) => void;
   onAlert: (alert: OverlayAlert) => void;
@@ -44,6 +49,7 @@ export class LiveDirector {
   private mediumBusy = false;
   private pollBusy = false;
   private lastBattleFocusAt = 0;
+  private batchSupported = true;
 
   constructor(wb: WorldBoxClient, state: LiveState, hooks: DirectorHooks) {
     this.wb = wb;
@@ -59,7 +65,7 @@ export class LiveDirector {
         : `[WorldBox] Waiting for WorldBox mod on ${config.worldboxHost}:${config.worldboxPort}...`,
     );
 
-    this.fastTimer = setInterval(() => void this.fastTick(), 200);
+    this.fastTimer = setInterval(() => void this.fastTick(), 33);
     this.mediumTimer = setInterval(() => void this.mediumTick(), 2500);
     this.pollTimer = setInterval(() => void this.pollTick(), 1000);
     this.emitState();
@@ -184,7 +190,7 @@ export class LiveDirector {
       kills: detail?.kills ?? 0,
       health: detail?.health ?? 100,
       healthMax: detail?.health_max ?? 100,
-      kingdom: detail?.kingdom ?? loc.kingdom ?? "Wilderness",
+      kingdom: formatKingdom(detail?.kingdom ?? loc.kingdom),
       king: Boolean(detail?.king),
       doing: detail?.doing ?? "Exploring",
     };
@@ -257,7 +263,7 @@ export class LiveDirector {
     return reply;
   }
 
-  /** Fast loop (200ms): refresh living viewer units + screen coords for floating nametags. */
+  /** Fast loop (~30 FPS): batch-fetch living viewer units + exact float screen coords for instant nametags. */
   private async fastTick(): Promise<void> {
     if (this.fastBusy) return;
     this.fastBusy = true;
@@ -268,38 +274,84 @@ export class LiveDirector {
       }
 
       const living = this.state.getLivingViewers();
+      if (living.length === 0) {
+        return;
+      }
+
+      if (this.batchSupported) {
+        try {
+          const batch = await this.wb.unitsScreenState(living.map((h) => h.unitId));
+          const byId = new Map(batch.units.map((u) => [u.id, u]));
+
+          for (const hero of living) {
+            const u = byId.get(hero.unitId);
+            if (!u || !u.alive) {
+              const deathAlert = this.state.markHeroDead(hero);
+              this.hooks.onAlert(deathAlert);
+              continue;
+            }
+
+            const prevKills = hero.kills;
+            const wasKing = hero.king;
+
+            hero.x = u.x ?? hero.x;
+            hero.y = u.y ?? hero.y;
+            hero.age = u.age ?? hero.age;
+            hero.level = u.level ?? hero.level;
+            hero.kills = u.kills ?? 0;
+            hero.health = u.health ?? hero.health;
+            hero.healthMax = u.health_max ?? hero.healthMax;
+            hero.kingdom = formatKingdom(u.kingdom);
+            hero.king = Boolean(u.king);
+
+            if (hero.kills > prevKills) {
+              this.state.addFeed("kill", `${hero.username} reached ${hero.kills} kills!`);
+            }
+            if (!wasKing && hero.king) {
+              this.state.addFeed("king", `${hero.username} became King of ${hero.kingdom}!`);
+              this.hooks.onAlert(
+                this.state.makeAlert(
+                  "info",
+                  `ALL HAIL KING ${hero.username.toUpperCase()}!`,
+                  `Crowned ruler of ${hero.kingdom}`,
+                  "#f4c542",
+                  5000,
+                ),
+              );
+            }
+
+            hero.screen = {
+              nx: batch.screen_width > 0 && u.px !== undefined ? u.px / batch.screen_width : -1,
+              ny: batch.screen_height > 0 && u.py !== undefined ? u.py / batch.screen_height : -1,
+              onScreen: Boolean(u.on_screen),
+            };
+          }
+
+          this.emitState();
+          return;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "";
+          if (msg.includes("unknown tool") || msg.includes("not found")) {
+            this.batchSupported = false;
+            console.warn("[Director] Mod does not have units_screen_state yet; falling back to per-unit polling.");
+          } else {
+            return;
+          }
+        }
+      }
+
+      // Fallback when running an older WorldBoxMcp.dll
       for (const hero of living) {
         try {
           const detail = await this.wb.getUnit(hero.unitId);
-          const prevKills = hero.kills;
-          const wasKing = hero.king;
-
           hero.x = detail.x;
           hero.y = detail.y;
           hero.age = detail.age;
-          hero.level = detail.level;
           hero.kills = detail.kills ?? 0;
           hero.health = detail.health ?? hero.health;
           hero.healthMax = detail.health_max ?? hero.healthMax;
           hero.kingdom = detail.kingdom ?? "Wilderness";
           hero.king = Boolean(detail.king);
-          hero.doing = detail.doing ?? "";
-
-          if (hero.kills > prevKills) {
-            this.state.addFeed("kill", `⚔️ ${hero.username} reached ${hero.kills} kills!`);
-          }
-          if (!wasKing && hero.king) {
-            this.state.addFeed("king", `👑 ${hero.username} became King of ${hero.kingdom}!`);
-            this.hooks.onAlert(
-              this.state.makeAlert(
-                "info",
-                `👑 ALL HAIL KING ${hero.username.toUpperCase()}!`,
-                `Crowned ruler of ${hero.kingdom}`,
-                "#f59e0b",
-                5000,
-              ),
-            );
-          }
 
           const pt = await this.wb.screenPoint(hero.x, hero.y);
           hero.screen = {
@@ -313,7 +365,6 @@ export class LiveDirector {
             const deathAlert = this.state.markHeroDead(hero);
             this.hooks.onAlert(deathAlert);
           } else {
-            // Transient TCP error; stop this tick cleanly
             break;
           }
         }

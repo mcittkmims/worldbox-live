@@ -435,8 +435,8 @@
 
     /* WorldBox-style Hero Inspector Card (bottom-right when spotlighting a player) */
     #hero-card {
-      width: 400px;
-      padding: 12px 14px;
+      width: 300px;
+      padding: 10px 12px;
       display: none;
       flex-shrink: 0;
     }
@@ -588,48 +588,25 @@
       margin-bottom: 6px;
     }
 
-    /* WorldBox-style beveled square trait badge + compact label */
-    .wb-trait-badge {
+    /* WorldBox-style compact icon-only trait tiles */
+    .wb-trait-tile {
+      width: 32px;
+      height: 32px;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 3px 7px 3px 4px;
+      justify-content: center;
       background: #1f1914;
       border: 3px solid var(--ink);
       box-shadow: inset 2px 2px 0 #3d3126, inset -2px -2px 0 #120e0b;
-    }
-
-    .wb-trait-icon {
-      width: 22px;
-      height: 22px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border: 2px solid var(--ink);
-      box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.28), inset -2px -2px 0 rgba(0, 0, 0, 0.35);
       flex-shrink: 0;
     }
 
-    .wb-trait-icon img {
+    .wb-trait-tile img {
       width: 24px;
       height: 24px;
       object-fit: contain;
       image-rendering: pixelated;
       display: block;
-    }
-
-    .wb-trait-icon svg {
-      width: 14px;
-      height: 14px;
-      shape-rendering: crispEdges;
-    }
-
-    .wb-trait-name {
-      font-family: "VT323", monospace;
-      font-size: 20px;
-      line-height: 1;
-      color: var(--parchment);
-      text-transform: capitalize;
     }
 
     .hc-doing {
@@ -1044,7 +1021,7 @@
     function getTraitBadge(raw) {
       const label = raw.replace(/_/g, " ");
       const iconUrl = `/api/icon/trait/${encodeURIComponent(raw)}`;
-      return `<span class="wb-trait-badge"><span class="wb-trait-icon" style="background:#261f19;border:none;box-shadow:none;width:24px;height:24px;"><img src="${iconUrl}" alt="${esc(label)}" onerror="this.style.display='none'" /></span><span class="wb-trait-name">${esc(label)}</span></span>`;
+      return `<span class="wb-trait-tile" title="${esc(label)}"><img src="${iconUrl}" alt="${esc(label)}" onerror="this.parentElement.style.display='none'" /></span>`;
     }
 
     let lastCardUnitId = null;

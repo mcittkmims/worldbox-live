@@ -133,6 +133,10 @@ async function main() {
   }
 }
 
+process.on("unhandledRejection", (err) => {
+  console.warn("[WorldBoxLive] Unhandled rejection (kept alive):", err instanceof Error ? err.message : err);
+});
+
 process.on("SIGINT", () => {
   console.log("\nShutting down WorldBox Live...");
   ytReader.disconnect();

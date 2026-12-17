@@ -590,10 +590,9 @@ export class LiveDirector {
     }
   }
 
-  /** Guarantee each of the 4 core species always has a living kingdom; if conquered/wiped out, spawn founders for a new kingdom. */
+  /** Guarantee each of the 4 core species always has a living kingdom; if conquered/wiped out, spawn founders on free land (or carve from biggest empire). */
   private async ensureAllSpeciesSurvive(): Promise<void> {
     const now = Date.now();
-    const spots = await this.findLandQuadrants();
 
     for (let i = 0; i < DEFAULT_SPECIES.length; i++) {
       const sp = DEFAULT_SPECIES[i];
@@ -611,18 +610,96 @@ export class LiveDirector {
           const lastRevive = this.lastSpeciesReviveAt.get(sp) ?? 0;
           if (now - lastRevive > 25_000) {
             this.lastSpeciesReviveAt.set(sp, now);
-            const spot = spots[i] ?? { x: 64, y: 64 };
-            const founders = count === 0 ? 6 : 4;
+            const spot = await this.findRevivalSpot();
+            const founders = count === 0 ? 6 : 5;
             await this.wb.spawnUnit(sp, spot.x, spot.y, founders);
             this.speciesPopulations.set(sp, count + founders);
             const label = SPECIES_LABELS[sp] ?? sp;
-            this.state.addFeed("world", `${label} conquered! New founders landed to rebuild!`);
+            const msg = spot.carvedFrom
+              ? `${label} carved new land from ${spot.carvedFrom} to rebuild!`
+              : `${label} conquered! New founders landed to rebuild!`;
+            this.state.addFeed("world", msg);
           }
         }
       } catch {
         // Non-fatal
       }
     }
+  }
+
+  /** Find an unclaimed land tile via map_grid(owners); if none exists, carve a landing zone from the biggest empire. */
+  private async findRevivalSpot(): Promise<{ x: number; y: number; carvedFrom?: string }> {
+    try {
+      const grid = await this.wb.callTool<{
+        rows?: string[];
+        tiles_per_cell?: number;
+        legend?: Record<string, string>;
+      }>("map_grid", { layer: "owners" });
+
+      const rows = grid.rows ?? [];
+      const cellSize = grid.tiles_per_cell ?? 8;
+      if (rows.length > 0) {
+        const numRows = rows.length;
+        const numCols = rows[0].length;
+        const unclaimed: Array<{ x: number; y: number }> = [];
+
+        for (let r = 1; r < numRows - 1; r++) {
+          for (let c = 1; c < numCols - 1; c++) {
+            if (rows[r][c] === ".") {
+              unclaimed.push({
+                x: c * cellSize + Math.floor(cellSize / 2),
+                y: (numRows - 1 - r) * cellSize + Math.floor(cellSize / 2),
+              });
+            }
+          }
+        }
+
+        if (unclaimed.length > 0) {
+          return unclaimed[Math.floor(Math.random() * unclaimed.length)];
+        }
+
+        // No free land left on the entire map — carve a beachhead from the biggest empire!
+        const biggest = [...this.state.kingdoms].sort((a, b) => b.population - a.population)[0];
+        if (biggest && grid.legend) {
+          const letter = Object.entries(grid.legend).find(([, name]) => name === biggest.name)?.[0];
+          if (letter) {
+            const empireCells: Array<{ x: number; y: number }> = [];
+            for (let r = 1; r < numRows - 1; r++) {
+              for (let c = 1; c < numCols - 1; c++) {
+                if (rows[r][c] === letter) {
+                  empireCells.push({
+                    x: c * cellSize + Math.floor(cellSize / 2),
+                    y: (numRows - 1 - r) * cellSize + Math.floor(cellSize / 2),
+                  });
+                }
+              }
+            }
+            if (empireCells.length > 0) {
+              // Pick a cell farthest from the capital so we carve an outer territory
+              const capX = biggest.capital_x ?? 64;
+              const capY = biggest.capital_y ?? 64;
+              empireCells.sort((a, b) => Math.hypot(b.x - capX, b.y - capY) - Math.hypot(a.x - capX, a.y - capY));
+              const target = empireCells[0];
+              try {
+                await this.wb.usePower("demolish", target.x, target.y, { radius: 7 });
+                await this.wb.usePower("life_eraser", target.x, target.y, { radius: 7 });
+              } catch {
+                // Non-fatal
+              }
+              const sp = this.kingdomSpeciesCache.get(biggest.id);
+              return {
+                x: target.x,
+                y: target.y,
+                carvedFrom: sp ? (SPECIES_LABELS[sp] ?? biggest.name) : biggest.name,
+              };
+            }
+          }
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+    return { x: 64, y: 64 };
   }
 
   /** Seed 4 distinct NPC civilizations (Human, Elf, Orc, Dwarf) on land tiles across the map. */

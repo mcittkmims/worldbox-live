@@ -200,7 +200,6 @@ export class LiveDirector {
       name: username,
       favorite: false,
       add_traits: ["blessed", "tough", "fire_proof", trait],
-      add_statuses: ["shield"],
       full_health: true,
     });
 
@@ -993,7 +992,6 @@ export class LiveDirector {
       await this.wb.spawnUnit(sp, spot.x, spot.y, 10);
       try {
         await this.wb.usePower("blessing", spot.x, spot.y, { radius: 8 });
-        await this.wb.usePower("shield", spot.x, spot.y, { radius: 8 });
       } catch {
         // Non-fatal
       }

@@ -58,6 +58,7 @@ export class LiveState {
   public viewers = new Map<string, ViewerHero>();
   public respawnCooldowns = new Map<string, number>();
   public camCooldowns = new Map<string, number>();
+  public meCooldowns = new Map<string, number>();
   public spotlightQueue: SpotlightItem[] = [];
   public activeSpotlight: (SpotlightItem & { endsAt: number }) | null = null;
   public cameraFocusLabel = "Auto-Cam · Scanning World";

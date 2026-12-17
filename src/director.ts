@@ -62,6 +62,7 @@ export class LiveDirector {
   private speciesPopulations = new Map<string, number>();
   private lastSpeciesReviveAt = new Map<string, number>();
   private rulesApplied = false;
+  private initialScanDone = false;
 
   constructor(wb: WorldBoxClient, state: LiveState, hooks: DirectorHooks) {
     this.wb = wb;
@@ -234,10 +235,14 @@ export class LiveDirector {
     return reply;
   }
 
-  private handleMeCommand(userId: string, username: string): string {
+  private handleMeCommand(userId: string, username: string): string | null {
+    const cd = this.state.meCooldowns.get(userId) ?? 0;
+    if (Date.now() < cd) return null;
+    this.state.meCooldowns.set(userId, Date.now() + 15_000);
+
     const hero = this.state.getViewerByUserId(userId);
     if (!hero) {
-      const reply = `@${username} you don't have a hero yet! Type !spawn to enter the world.`;
+      const reply = `@${username} you don't have a hero yet! Type !spawn or !join 1-4 to enter the world.`;
       this.hooks.onChatReply(username, reply);
       return reply;
     }
@@ -247,7 +252,6 @@ export class LiveDirector {
       : `Fallen (Age ${hero.age}, ${killsText}) — type !spawn to reincarnate`;
     const reply = `@${username}: ${status}`;
     this.hooks.onChatReply(username, reply);
-    this.hooks.onAlert(this.state.makeAlert("info", `📊 ${username}`, status, "#38bdf8", 3500));
     return reply;
   }
 
@@ -422,7 +426,11 @@ export class LiveDirector {
             if (sp) this.kingdomSpeciesCache.set(k.id, sp);
           }
         }
-        await this.ensureAllSpeciesSurvive();
+        if (this.initialScanDone) {
+          await this.ensureAllSpeciesSurvive();
+        } else {
+          this.initialScanDone = true;
+        }
       } catch {
         // Non-fatal
       }

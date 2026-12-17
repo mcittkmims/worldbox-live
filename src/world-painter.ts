@@ -116,6 +116,34 @@ export async function paintWorldLive(wb: WorldBoxClient, layout: string): Promis
       { x: 80, y: 80 },
       { x: 176, y: 80 },
     ];
+  } else if (layout === "crossroads") {
+    homelands = [
+      { x: 64, y: 192 },
+      { x: 192, y: 192 },
+      { x: 64, y: 64 },
+      { x: 192, y: 64 },
+    ];
+  } else if (layout === "archipelago") {
+    homelands = [
+      { x: 64, y: 190 },
+      { x: 192, y: 190 },
+      { x: 64, y: 66 },
+      { x: 192, y: 66 },
+    ];
+  } else if (layout === "north_south") {
+    homelands = [
+      { x: 82, y: 188 },
+      { x: 174, y: 188 },
+      { x: 82, y: 68 },
+      { x: 174, y: 68 },
+    ];
+  } else if (layout === "crescent") {
+    homelands = [
+      { x: 168, y: 196 },
+      { x: 66, y: 156 },
+      { x: 66, y: 98 },
+      { x: 168, y: 60 },
+    ];
   }
 
   // Build 256x256 character grid (row 0 = top of map, y = 255)
@@ -153,6 +181,39 @@ export async function paintWorldLive(wb: WorldBoxClient, layout: string): Promis
       } else if (layout === "grand_pangaea") {
         const dCenter = Math.hypot((x - 128) / 96, (y - 128) / 96);
         shape = Math.max(0, 1 - dCenter * dCenter * 0.92);
+      } else if (layout === "crossroads") {
+        // Dramatic X-shaped land bridges meeting at a central fortress
+        const diag1 = Math.abs((x - 128) - (y - 128)) / Math.SQRT2;
+        const diag2 = Math.abs((x - 128) + (y - 128)) / Math.SQRT2;
+        const arm1 = Math.exp(-Math.pow(diag1 / 26, 2));
+        const arm2 = Math.exp(-Math.pow(diag2 / 26, 2));
+        const radial = Math.max(0, 1 - Math.pow(Math.hypot(x - 128, y - 128) / 118, 2));
+        shape = Math.max(arm1, arm2) * (0.45 + 0.55 * radial);
+      } else if (layout === "archipelago") {
+        // 10 scattered fractal islands for intense naval warfare
+        const isles: Array<[number, number, number]> = [
+          [64, 190, 32], [192, 190, 32], [64, 66, 32], [192, 66, 32],
+          [128, 206, 20], [128, 50, 20], [46, 128, 20], [210, 128, 20],
+          [110, 142, 19], [148, 114, 19],
+        ];
+        for (const [ix, iy, ir] of isles) {
+          const v = Math.exp(-Math.pow(Math.hypot(x - ix, y - iy) / ir, 2));
+          if (v > shape) shape = v;
+        }
+      } else if (layout === "north_south") {
+        // Giant Northern & Southern supercontinents split by a central sea
+        const north = Math.exp(-Math.pow((x - 128) / 86, 2) - Math.pow((y - 188) / 38, 2));
+        const south = Math.exp(-Math.pow((x - 128) / 86, 2) - Math.pow((y - 68) / 38, 2));
+        const midIsle = Math.exp(-Math.pow((x - 128) / 26, 2) - Math.pow((y - 128) / 14, 2)) * 0.72;
+        shape = Math.max(north, south, midIsle);
+      } else if (layout === "crescent") {
+        // Sweeping C-shaped crescent continent wrapping around a glowing eastern bay & isle
+        const dOuter = Math.hypot(x - 134, y - 128);
+        const dBay = Math.hypot(x - 166, y - 128);
+        const outer = Math.exp(-Math.pow(dOuter / 92, 2));
+        const bayCut = Math.exp(-Math.pow(dBay / 52, 2)) * 0.95;
+        const bayIsle = Math.exp(-Math.pow(Math.hypot(x - 178, y - 128) / 18, 2)) * 0.75;
+        shape = Math.max(0, outer - bayCut, bayIsle);
       } else {
         // Four Continents: 4 organic landmasses + small central archipelago
         for (const h of homelands) {

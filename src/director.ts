@@ -36,6 +36,10 @@ const ERA_GENERATORS: Array<{ template: string; label: string }> = [
   { template: "ring_world", label: "Ring World" },
   { template: "twin_continents", label: "Twin Continents" },
   { template: "grand_pangaea", label: "Grand Pangaea" },
+  { template: "crossroads", label: "Crossroads" },
+  { template: "archipelago", label: "Archipelago" },
+  { template: "north_south", label: "North vs South" },
+  { template: "crescent", label: "Crescent Bay" },
 ];
 
 const HERO_TRAITS = ["strong", "agile", "tough", "giant", "fast", "regeneration", "veteran"];

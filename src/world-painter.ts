@@ -1,22 +1,55 @@
 import type { WorldBoxClient } from "./wb-client.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const rand = (min: number, max: number) => min + Math.random() * (max - min);
-const randInt = (min: number, max: number) => Math.floor(rand(min, max + 1));
 
 export interface PaintedWorldResult {
   homelands: Array<{ x: number; y: number }>;
 }
 
+/** Fast seeded 2D value-noise + 5-octave fBm + domain warping for natural WorldBox coastlines. */
+function makeNoise(seed: number) {
+  const hash = (ix: number, iy: number): number => {
+    let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
+    h = (h ^ (h >>> 13)) * 1274126177;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  };
+
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+
+  const value2d = (x: number, y: number): number => {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = smooth(x - ix);
+    const fy = smooth(y - iy);
+    const a = hash(ix, iy);
+    const b = hash(ix + 1, iy);
+    const c = hash(ix, iy + 1);
+    const d = hash(ix + 1, iy + 1);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  };
+
+  const fbm = (x: number, y: number, octaves = 5): number => {
+    let val = 0;
+    let amp = 0.5;
+    let freq = 1;
+    let norm = 0;
+    for (let i = 0; i < octaves; i++) {
+      val += value2d(x * freq, y * freq) * amp;
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2.03;
+    }
+    return val / norm;
+  };
+
+  return { fbm };
+}
+
 /**
- * Procedural WorldBox Map Artist:
- * 1) Completely wipes the entire 256x256 map (zero leftover lava, fire, ruins, tornadoes, or units).
- * 2) Draws gorgeous, organic, natural-looking worlds LIVE on camera using layered elevation
- *    (close_ocean -> shallow_waters -> sand -> soil -> high_soil -> hills -> mountains),
- *    jagged organic coastlines, rivers/bays, 4 distinct biomes, forests, and ore veins.
+ * Completely wipes the entire 256x256 map (zero leftover units, buildings, fires, or rubble)
+ * and sinks it cleanly to deep_ocean in crisp animated bands.
  */
 export async function wipeMapCompletely(wb: WorldBoxClient): Promise<void> {
-  // 1. Extinguish all fires, cool all lava, erase all units & buildings across every corner & center
   const fullGrid = [
     [32, 32], [128, 32], [224, 32],
     [32, 128], [128, 128], [224, 128],
@@ -28,183 +61,223 @@ export async function wipeMapCompletely(wb: WorldBoxClient): Promise<void> {
     await wb.usePower("demolish", x, y, { brush: "circ_70" });
   }
 
-  // 2. Clean animated deep-ocean wave from north to south with generous overlap (zero leftover pixels!)
-  for (const rowY of [240, 192, 144, 96, 48, 8]) {
-    await wb.usePower("tile_deep_ocean", 8, rowY, {
-      x2: 248,
-      y2: rowY,
-      brush: "circ_70",
-      spacing: 45,
-      duration: 0.35,
-    });
+  // Animated top-to-bottom ocean flood using exact 1-tile paint_terrain bands
+  const bandH = 32;
+  for (let y = 256 - bandH; y >= 0; y -= bandH) {
+    await wb.callTool("paint_terrain", { x: 0, y, width: 256, height: bandH, tile: "deep_ocean" });
+    await sleep(160);
   }
-
-  // 3. Final rain + life_eraser sweep to clear any stray tornadoes/clouds/lava sparks
   await wb.usePower("life_eraser", 128, 128, { brush: "circ_70" });
-  await wb.usePower("rain", 128, 128, { brush: "circ_70" });
-  await sleep(450);
+  await sleep(350);
 }
 
-/** Paint an organic, jagged island cluster around (cx, cy) instead of a single artificial circle. */
-async function paintOrganicIsland(
-  wb: WorldBoxClient,
-  cx: number,
-  cy: number,
-  radius: number,
-  biomeSeed: string,
-): Promise<void> {
-  // Generate 7-9 organic lobes around the center for a natural coastline
-  const lobeCount = 8;
-  const lobes: Array<{ x: number; y: number; r: number }> = [{ x: cx, y: cy, r: radius * 0.65 }];
-  for (let i = 0; i < lobeCount; i++) {
-    const angle = (i / lobeCount) * Math.PI * 2 + rand(-0.35, 0.35);
-    const dist = rand(radius * 0.25, radius * 0.68);
-    lobes.push({
-      x: Math.round(Math.max(22, Math.min(234, cx + Math.cos(angle) * dist))),
-      y: Math.round(Math.max(22, Math.min(234, cy + Math.sin(angle) * dist))),
-      r: rand(radius * 0.28, radius * 0.48),
-    });
-  }
-
-  // Layer 1: Close ocean halo -> Shallow water shelf
-  for (const l of lobes) {
-    await wb.usePower("tile_close_ocean", l.x, l.y, { brush: l.r > 18 ? "circ_30" : "circ_20" });
-  }
-  await sleep(120);
-  for (const l of lobes) {
-    await wb.usePower("tile_shallow_waters", l.x, l.y, { brush: l.r > 18 ? "circ_20" : "circ_15" });
-  }
-  await sleep(120);
-
-  // Layer 2: Organic sandy beaches
-  for (const l of lobes) {
-    await wb.usePower("tile_sand", l.x, l.y, { brush: l.r > 18 ? "circ_15" : "circ_12" });
-    await sleep(35);
-  }
-
-  // Layer 3: Lush soil interior (slightly inset so sandy beaches peek naturally around the coast!)
-  for (const l of lobes) {
-    const ix = Math.round(cx + (l.x - cx) * 0.82);
-    const iy = Math.round(cy + (l.y - cy) * 0.82);
-    await wb.usePower("tile_soil", ix, iy, { brush: l.r > 18 ? "circ_15" : "circ_10" });
-    await sleep(35);
-  }
-
-  // Layer 4: High soil plateau + scenic hill/mountain accents offset from center (keeps center clear for town!)
-  await wb.usePower("tile_high_soil", cx + randInt(-6, 6), cy + randInt(-6, 6), { brush: "circ_10" });
-  const mAngle = rand(0, Math.PI * 2);
-  const mx = Math.round(cx + Math.cos(mAngle) * (radius * 0.42));
-  const my = Math.round(cy + Math.sin(mAngle) * (radius * 0.42));
-  await wb.usePower("tile_hills", mx, my, { brush: "circ_7" });
-  await wb.usePower("tile_mountains", mx + randInt(-2, 2), my + randInt(-2, 2), { brush: "circ_4" });
-
-  // Carve 1-2 small coastal coves so coastlines look genuinely hand-sculpted
-  const coveAngle = mAngle + Math.PI + rand(-0.6, 0.6);
-  const covX = Math.round(cx + Math.cos(coveAngle) * (radius * 0.85));
-  const covY = Math.round(cy + Math.sin(coveAngle) * (radius * 0.85));
-  await wb.usePower("tile_shallow_waters", covX, covY, { brush: "circ_6" });
-
-  // Layer 5: Biome seeds, forests, and starter ore veins
-  for (const l of lobes.slice(0, 5)) {
-    await wb.usePower(biomeSeed, l.x, l.y, { brush: "circ_15" });
-  }
-  await wb.usePower("fertilizer_trees", cx + randInt(-8, 8), cy + randInt(-8, 8), { brush: "circ_12" });
-  await wb.usePower("stone", mx + randInt(-5, 5), my + randInt(-5, 5), { brush: "circ_3" });
-  await wb.usePower("gold", cx + randInt(-10, 10), cy + randInt(-10, 10), { brush: "circ_2" });
-}
-
+/**
+ * Generates a true 1-tile-resolution (256x256) organic WorldBox world using 2D fractal fBm
+ * + domain warping, then draws it LIVE on camera in 6 tectonic elevation waves rising from the ocean:
+ *   Wave 1: close_ocean shelves
+ *   Wave 2: shallow_waters reefs & straits
+ *   Wave 3: jagged sand coastlines
+ *   Wave 4: lush biome lowlands (Grass, Enchanted, Savanna, Maple)
+ *   Wave 5: lush biome highlands
+ *   Wave 6: hills, mountains & snow-capped summits
+ *   Wave 7: forests & starter ore veins
+ */
 export async function paintWorldLive(wb: WorldBoxClient, layout: string): Promise<PaintedWorldResult> {
-  const biomes = ["seeds_grass", "seeds_enchanted", "seeds_savanna", "seeds_maple"];
+  const W = 256;
+  const H = 256;
+  const seed = Math.floor(Math.random() * 1_000_000);
+  const { fbm } = makeNoise(seed);
+
   let homelands: Array<{ x: number; y: number }> = [
-    { x: 74, y: 184 },
-    { x: 182, y: 184 },
-    { x: 74, y: 72 },
-    { x: 182, y: 72 },
+    { x: 74, y: 182 },
+    { x: 182, y: 182 },
+    { x: 74, y: 74 },
+    { x: 182, y: 74 },
   ];
 
   if (layout === "ring_world") {
     homelands = [
-      { x: 128, y: 196 },
-      { x: 196, y: 128 },
-      { x: 128, y: 60 },
-      { x: 60, y: 128 },
+      { x: 128, y: 194 },
+      { x: 194, y: 128 },
+      { x: 128, y: 62 },
+      { x: 62, y: 128 },
     ];
-    // Sculpt 4 curved archipelagos forming an organic ring around a volcanic central sea
-    for (let i = 0; i < 4; i++) {
-      await paintOrganicIsland(wb, homelands[i].x, homelands[i].y, 34, biomes[i]);
-      // Connecting organic land bridge to next island
-      const next = homelands[(i + 1) % 4];
-      const midX = Math.round((homelands[i].x + next.x) / 2 + randInt(-6, 6));
-      const midY = Math.round((homelands[i].y + next.y) / 2 + randInt(-6, 6));
-      await wb.usePower("tile_shallow_waters", homelands[i].x, homelands[i].y, {
-        x2: midX,
-        y2: midY,
-        brush: "circ_12",
-        spacing: 10,
-        duration: 0.35,
-      });
-      await wb.usePower("tile_sand", midX, midY, { brush: "circ_8" });
-      await wb.usePower("tile_soil", midX, midY, { brush: "circ_5" });
-      await wb.usePower(biomes[i], midX, midY, { brush: "circ_6" });
-    }
-    // Central dramatic crystal/mountain isle
-    await paintOrganicIsland(wb, 128, 128, 18, "seeds_crystal");
   } else if (layout === "twin_continents") {
     homelands = [
-      { x: 70, y: 178 },
-      { x: 186, y: 178 },
-      { x: 70, y: 78 },
-      { x: 186, y: 78 },
+      { x: 70, y: 176 },
+      { x: 186, y: 176 },
+      { x: 70, y: 80 },
+      { x: 186, y: 80 },
     ];
-    // Sculpt West Continent (NW + SW merged organically) and East Continent (NE + SE merged)
-    for (let i = 0; i < 4; i++) {
-      await paintOrganicIsland(wb, homelands[i].x, homelands[i].y, 36, biomes[i]);
-    }
-    // Organic land spine linking West (70,178 <-> 70,78) and East (186,178 <-> 186,78)
-    for (const [cx, seed] of [
-      [70, "seeds_grass"],
-      [186, "seeds_enchanted"],
-    ] as const) {
-      await wb.usePower("tile_sand", cx, 160, { x2: cx + randInt(-6, 6), y2: 96, brush: "circ_15", spacing: 10, duration: 0.5 });
-      await wb.usePower("tile_soil", cx, 158, { x2: cx + randInt(-5, 5), y2: 98, brush: "circ_12", spacing: 10, duration: 0.5 });
-      await wb.usePower(seed, cx, 128, { brush: "circ_15" });
-      await wb.usePower("tile_hills", cx + randInt(-4, 4), 128, { brush: "circ_6" });
-    }
-    // Small stepping-stone strait islands in the middle channel
-    await paintOrganicIsland(wb, 128, 148, 13, "seeds_clover");
-    await paintOrganicIsland(wb, 128, 106, 13, "seeds_birch");
   } else if (layout === "grand_pangaea") {
     homelands = [
-      { x: 78, y: 178 },
-      { x: 178, y: 178 },
-      { x: 78, y: 78 },
-      { x: 178, y: 78 },
+      { x: 80, y: 176 },
+      { x: 176, y: 176 },
+      { x: 80, y: 80 },
+      { x: 176, y: 80 },
     ];
-    // Sculpt 4 organic provinces + merge into a grand central continent with a river & mountain spine
-    for (let i = 0; i < 4; i++) {
-      await paintOrganicIsland(wb, homelands[i].x, homelands[i].y, 38, biomes[i]);
-    }
-    await paintOrganicIsland(wb, 128, 128, 36, "seeds_clover");
-    // Scenic winding river & mountain pass through the center
-    await wb.usePower("tile_mountains", 104, 152, { x2: 152, y2: 104, brush: "circ_5", spacing: 6, duration: 0.6 });
-    await wb.usePower("tile_shallow_waters", 96, 96, { x2: 160, y2: 160, brush: "circ_4", spacing: 5, duration: 0.6 });
-  } else {
-    // Default: Four Continents (4 lush organic islands + scenic central battle isle)
-    homelands = [
-      { x: 74, y: 184 },
-      { x: 182, y: 184 },
-      { x: 74, y: 72 },
-      { x: 182, y: 72 },
-    ];
-    for (let i = 0; i < 4; i++) {
-      await paintOrganicIsland(wb, homelands[i].x, homelands[i].y, 36, biomes[i]);
-    }
-    await paintOrganicIsland(wb, 128, 128, 16, "seeds_crystal");
   }
 
-  // Final refreshing rain sweep across the freshly painted world
-  await wb.usePower("rain", 40, 128, { x2: 216, y2: 128, brush: "circ_30", spacing: 30, duration: 0.7 });
-  await sleep(400);
+  // Build 256x256 character grid (row 0 = top of map, y = 255)
+  const rows: string[] = new Array(H);
 
-  return { homelands };
+  // Track best buildable soil tile nearest to each target homeland
+  const bestHome = homelands.map((h) => ({ x: h.x, y: h.y, score: -1e9 }));
+
+  for (let row = 0; row < H; row++) {
+    const y = H - 1 - row;
+    let line = "";
+
+    for (let x = 0; x < W; x++) {
+      // Domain warping for natural fractal coves, bays, and peninsulas
+      const wx = x / 42 + (fbm(x / 55 + 11.3, y / 55 + 4.7, 3) - 0.5) * 1.35;
+      const wy = y / 42 + (fbm(x / 55 + 29.1, y / 55 + 17.9, 3) - 0.5) * 1.35;
+      const n = fbm(wx, wy, 5); // 0..1
+
+      // Edge falloff so ocean frames the whole map naturally
+      const edgeDist = Math.min(x, y, W - 1 - x, H - 1 - y) / 22;
+      const edgeMask = Math.min(1, Math.max(0, edgeDist));
+
+      // Archetype macro-shape mask
+      let shape = 0;
+      if (layout === "ring_world") {
+        const dCenter = Math.hypot(x - 128, y - 128);
+        const ring = Math.exp(-Math.pow((dCenter - 68) / 27, 2));
+        const centerIsle = Math.exp(-Math.pow(dCenter / 20, 2)) * 0.85;
+        shape = Math.max(ring, centerIsle);
+      } else if (layout === "twin_continents") {
+        const west = Math.exp(-Math.pow((x - 68) / 38, 2) - Math.pow((y - 128) / 76, 2));
+        const east = Math.exp(-Math.pow((x - 188) / 38, 2) - Math.pow((y - 128) / 76, 2));
+        const straitIsle = Math.exp(-Math.pow((x - 128) / 14, 2) - Math.pow((y - 128) / 22, 2)) * 0.65;
+        shape = Math.max(west, east, straitIsle);
+      } else if (layout === "grand_pangaea") {
+        const dCenter = Math.hypot((x - 128) / 96, (y - 128) / 96);
+        shape = Math.max(0, 1 - dCenter * dCenter * 0.92);
+      } else {
+        // Four Continents: 4 organic landmasses + small central archipelago
+        for (const h of homelands) {
+          const d = Math.hypot(x - h.x, y - h.y);
+          const v = Math.exp(-Math.pow(d / 44, 2));
+          if (v > shape) shape = v;
+        }
+        const center = Math.exp(-Math.pow(Math.hypot(x - 128, y - 128) / 20, 2)) * 0.72;
+        if (center > shape) shape = center;
+      }
+
+      // Combine macro shape with rich fractal detail
+      const elev = (shape * 0.68 + n * 0.56 - 0.14) * edgeMask;
+
+      // Pick regional biome (0=Grass, 1=Enchanted, 2=Savanna, 3=Maple) by nearest homeland with noisy border
+      let bIdx = 0;
+      let bestD = 1e9;
+      const bx = x + (n - 0.5) * 26;
+      const by = y + (fbm(x / 35 + 5, y / 35 + 9, 2) - 0.5) * 26;
+      for (let i = 0; i < homelands.length; i++) {
+        const d = Math.hypot(bx - homelands[i].x, by - homelands[i].y);
+        if (d < bestD) {
+          bestD = d;
+          bIdx = i;
+        }
+      }
+
+      let ch = "~"; // deep_ocean
+      if (elev >= 0.86) {
+        ch = "S"; // mountains+snow_summit
+      } else if (elev >= 0.80) {
+        ch = "M"; // mountains
+      } else if (elev >= 0.73) {
+        ch = "H"; // hills
+      } else if (elev >= 0.59) {
+        // High soil + biome (A, B, C, D)
+        ch = ["A", "B", "C", "D"][bIdx];
+      } else if (elev >= 0.44) {
+        // Low soil + biome (a, b, c, d)
+        ch = ["a", "b", "c", "d"][bIdx];
+      } else if (elev >= 0.385) {
+        ch = "s"; // sand
+      } else if (elev >= 0.32) {
+        ch = "w"; // shallow_waters
+      } else if (elev >= 0.25) {
+        ch = "c"; // close_ocean
+      }
+
+      // Record best flat buildable soil tile near each homeland center
+      if (elev >= 0.48 && elev < 0.70) {
+        for (let i = 0; i < homelands.length; i++) {
+          const dist = Math.hypot(x - homelands[i].x, y - homelands[i].y);
+          const score = -dist + (elev > 0.52 && elev < 0.64 ? 4 : 0);
+          if (score > bestHome[i].score) {
+            bestHome[i] = { x, y, score };
+          }
+        }
+      }
+
+      line += ch;
+    }
+    rows[row] = line;
+  }
+
+  // Paint in 6 smooth tectonic waves so the entire world visibly rises from the ocean!
+  const waves: Array<{ legend: Record<string, string>; pauseMs: number }> = [
+    { legend: { c: "close_ocean" }, pauseMs: 450 },
+    { legend: { w: "shallow_waters" }, pauseMs: 450 },
+    { legend: { s: "sand" }, pauseMs: 550 },
+    {
+      legend: {
+        a: "soil_low+grass_low",
+        b: "soil_low+enchanted_low",
+        c: "soil_low+savanna_low",
+        d: "soil_low+maple_low",
+      },
+      pauseMs: 650,
+    },
+    {
+      legend: {
+        A: "soil_high+grass_high",
+        B: "soil_high+enchanted_high",
+        C: "soil_high+savanna_high",
+        D: "soil_high+maple_high",
+      },
+      pauseMs: 650,
+    },
+    {
+      legend: {
+        H: "hills",
+        M: "mountains",
+        S: "mountains+snow_summit",
+      },
+      pauseMs: 600,
+    },
+  ];
+
+  // Send each wave in 2 horizontal halves (256x128) to keep TCP payloads snappy & animated
+  for (const wave of waves) {
+    await wb.callTool("paint_terrain", {
+      x: 0,
+      y: 128,
+      rows: rows.slice(0, 128),
+      legend: wave.legend,
+      scale: 1,
+    });
+    await sleep(160);
+    await wb.callTool("paint_terrain", {
+      x: 0,
+      y: 0,
+      rows: rows.slice(128, 256),
+      legend: wave.legend,
+      scale: 1,
+    });
+    await sleep(wave.pauseMs);
+  }
+
+  // Sprinkle natural forests & starter stone/gold resources near each homeland
+  const finalHomes = bestHome.map((h) => ({ x: h.x, y: h.y }));
+  for (const h of finalHomes) {
+    await wb.usePower("fertilizer_trees", h.x, h.y, { brush: "circ_15" });
+    await wb.usePower("stone", Math.min(248, h.x + 8), Math.min(248, h.y + 6), { brush: "circ_3" });
+    await wb.usePower("gold", Math.max(8, h.x - 8), Math.max(8, h.y - 6), { brush: "circ_2" });
+    await sleep(180);
+  }
+
+  return { homelands: finalHomes };
 }

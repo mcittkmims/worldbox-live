@@ -1157,22 +1157,8 @@
       osc.stop(now + dur + 0.02);
     }
 
-    function playAlertSfx(kind) {
-      if (kind === "spawn") {
-        playTone(523.25, 0.14, "triangle", 0.07, 0);
-        playTone(659.25, 0.18, "triangle", 0.07, 0.09);
-        playTone(783.99, 0.24, "triangle", 0.06, 0.18);
-      } else if (kind === "death") {
-        playTone(196.0, 0.22, "sawtooth", 0.06, 0);
-        playTone(146.83, 0.35, "sawtooth", 0.05, 0.16);
-      } else if (kind === "poll_win") {
-        playTone(110.0, 0.35, "sawtooth", 0.08, 0);
-        playTone(82.41, 0.45, "triangle", 0.08, 0.15);
-      } else {
-        playTone(440.0, 0.16, "triangle", 0.06, 0);
-        playTone(554.37, 0.16, "triangle", 0.06, 0.12);
-        playTone(659.25, 0.32, "triangle", 0.07, 0.24);
-      }
+    function playAlertSfx() {
+      // Disabled oscillator beeps — pure WorldBox game SFX + AndrewNeural TTS voiceover only
     }
 
     const ttsQueue = [];

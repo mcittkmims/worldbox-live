@@ -306,11 +306,54 @@
       padding: 4px 0;
     }
 
-    /* Top-Right Wooden Command Sign */
-    .cmd-sign {
-      padding: 12px 16px;
-      min-width: 300px;
+    /* Top-Right Wooden Command Sign + Kingdoms */
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 340px;
     }
+
+    .cmd-sign {
+      padding: 12px 14px;
+    }
+
+    .kingdoms-card {
+      padding: 10px 14px;
+    }
+
+    .k-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 2px;
+      font-family: "VT323", monospace;
+      font-size: 24px;
+      line-height: 1.1;
+      text-shadow: 2px 2px 0 var(--ink);
+      border-bottom: 2px solid rgba(86, 69, 54, 0.45);
+    }
+
+    .k-row:last-child { border-bottom: none; }
+    .k-left { display: flex; align-items: center; gap: 7px; overflow: hidden; }
+    .k-num {
+      display: inline-block;
+      width: 22px;
+      height: 22px;
+      line-height: 18px;
+      text-align: center;
+      background: var(--gold);
+      border: 2px solid var(--ink);
+      color: var(--ink);
+      font-family: "Silkscreen", monospace;
+      font-size: 12px;
+      font-weight: 700;
+      text-shadow: none;
+      flex-shrink: 0;
+    }
+    .k-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 175px; }
+    .k-pop { color: var(--stone); font-size: 21px; flex-shrink: 0; }
+    .k-war { color: var(--red-hi); font-size: 14px; font-family: "Silkscreen", monospace; margin-left: 4px; }
 
     .cmd-list {
       display: flex;
@@ -518,18 +561,30 @@
       </div>
     </div>
 
-    <div class="wb-panel cmd-sign">
-      <div class="panel-head" style="margin-bottom:6px;padding-bottom:6px;">
-        <span>
-          <svg class="px-icon" viewBox="0 0 16 16"><path fill="#d4d4d8" d="M11 2h3v3h-1v1h-1v1h-1v1h-1v1H9v1H8V9h1V8h1V7h1V6h1V5h-1z"/><path fill="#f4c542" d="M5 8h2v1h1v2H7v-1H6v1H5V9H4V8z"/><path fill="#8b5a2b" d="M3 11h2v2H3zm-1 2h2v2H2z"/></svg>
-          CHAT COMMANDS
-        </span>
+    <div class="right-col">
+      <div class="wb-panel cmd-sign">
+        <div class="panel-head" style="margin-bottom:6px;padding-bottom:6px;">
+          <span>
+            <svg class="px-icon" viewBox="0 0 16 16"><path fill="#d4d4d8" d="M11 2h3v3h-1v1h-1v1h-1v1h-1v1H9v1H8V9h1V8h1V7h1V6h1V5h-1z"/><path fill="#f4c542" d="M5 8h2v1h1v2H7v-1H6v1H5V9H4V8z"/><path fill="#8b5a2b" d="M3 11h2v2H3zm-1 2h2v2H2z"/></svg>
+            CHAT COMMANDS
+          </span>
+        </div>
+        <div class="cmd-list">
+          <div><span class="cmd-key">!spawn</span>Random Kingdom</div>
+          <div><span class="cmd-key">!join 1-4</span>Pick Kingdom</div>
+          <div><span class="cmd-key">1 - 4</span>Vote Disaster</div>
+          <div><span class="cmd-key">!me</span> / <span class="cmd-key">!cam</span>Stats & Cam</div>
+        </div>
       </div>
-      <div class="cmd-list">
-        <div><span class="cmd-key">!spawn</span>Enter the World</div>
-        <div><span class="cmd-key">1 - 4</span>Vote Disaster</div>
-        <div><span class="cmd-key">!me</span>Check Your Stats</div>
-        <div><span class="cmd-key">!cam</span>Follow Your Hero</div>
+
+      <div class="wb-panel kingdoms-card">
+        <div class="panel-head" style="margin-bottom:6px;padding-bottom:6px;">
+          <span>KINGDOMS (!JOIN)</span>
+          <span style="color: var(--stone)">POP</span>
+        </div>
+        <div id="kingdom-rows">
+          <div class="lb-empty">No kingdoms yet...</div>
+        </div>
       </div>
     </div>
   </div>
@@ -565,6 +620,7 @@
     const camLabel = document.getElementById("cam-label");
     const heroCount = document.getElementById("hero-count");
     const lbRows = document.getElementById("lb-rows");
+    const kingdomRows = document.getElementById("kingdom-rows");
     const feedEl = document.getElementById("feed");
     const pollTimer = document.getElementById("poll-timer");
     const pollGrid = document.getElementById("poll-grid");
@@ -688,6 +744,21 @@
               <span>${esc(h.username)}</span>
             </div>
             <div class="lb-meta">${h.kills}K · ${h.age}Y</div>
+          </div>
+        `).join("");
+      }
+
+      if (!s.kingdoms || s.kingdoms.length === 0) {
+        kingdomRows.innerHTML = `<div class="lb-empty">No kingdoms formed yet</div>`;
+      } else {
+        kingdomRows.innerHTML = s.kingdoms.slice(0, 4).map((k, i) => `
+          <div class="k-row">
+            <div class="k-left">
+              <span class="k-num">${i + 1}</span>
+              <span class="k-name">${esc(k.name)}</span>
+              ${k.atWar ? `<span class="k-war">WAR</span>` : ""}
+            </div>
+            <div class="k-pop">${k.population}</div>
           </div>
         `).join("");
       }

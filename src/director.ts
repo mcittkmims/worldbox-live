@@ -141,17 +141,19 @@ export class LiveDirector {
       return reply;
     }
 
-    let species = DEFAULT_SPECIES[Math.floor(Math.random() * DEFAULT_SPECIES.length)];
+    let requestedSpecies: string | undefined;
     let targetKingdom: string | undefined;
 
     if (mode === "spawn" && arg) {
       const key = arg.toLowerCase().replace(/\s+/g, "_");
-      if (PLAYABLE_SPECIES[key]) species = PLAYABLE_SPECIES[key];
+      if (PLAYABLE_SPECIES[key]) requestedSpecies = PLAYABLE_SPECIES[key];
+      else targetKingdom = arg;
     } else if (mode === "join" && arg) {
       targetKingdom = arg;
     }
 
     const loc = await this.pickSpawnLocation(targetKingdom);
+    const species = requestedSpecies ?? loc.species ?? DEFAULT_SPECIES[Math.floor(Math.random() * DEFAULT_SPECIES.length)];
     const spawned = await this.wb.spawnUnit(species, loc.x, loc.y, 1);
     const unitId = spawned.unit_ids?.[0];
     if (!unitId) {
@@ -552,14 +554,122 @@ export class LiveDirector {
     await this.wb.pause(false);
   }
 
-  private async pickSpawnLocation(kingdomQuery?: string): Promise<{ x: number; y: number; kingdom?: string }> {
+  /** Seed 4 distinct NPC civilizations (Human, Elf, Orc, Dwarf) on land tiles across the map. */
+  async seedKingdoms(npcsPerRace = 12): Promise<{ spawnedRaces: string[] }> {
+    if (!this.wb.connected && !(await this.wb.ping())) {
+      throw new Error("WorldBox is not connected.");
+    }
+    const races = ["human", "elf", "orc", "dwarf"];
+    const landSpots = await this.findLandQuadrants();
+    const spawnedRaces: string[] = [];
+
+    for (let i = 0; i < races.length; i++) {
+      const spot = landSpots[i];
+      if (!spot) continue;
+      await this.wb.spawnUnit(races[i], spot.x, spot.y, npcsPerRace);
+      spawnedRaces.push(`${races[i]} (${npcsPerRace} at ${spot.x},${spot.y})`);
+    }
+
+    this.state.addFeed("world", `New civilizations seeded: Humans, Elves, Orcs & Dwarves!`);
+    this.hooks.onAlert(
+      this.state.makeAlert(
+        "info",
+        "4 NEW KINGDOMS RISING!",
+        "Humans, Elves, Orcs & Dwarves entered the world — type !join 1-4!",
+        "#f4c542",
+        4500,
+      ),
+    );
+    return { spawnedRaces };
+  }
+
+  private async findLandQuadrants(): Promise<Array<{ x: number; y: number }>> {
     try {
+      const grid = await this.wb.callTool<{ rows?: string[]; width?: number; height?: number }>("map_grid", {
+        layer: "terrain",
+      });
+      const rows = grid.rows ?? [];
+      if (rows.length > 0) {
+        const numRows = rows.length;
+        const numCols = rows[0].length;
+        const landChars = new Set(["g", "G", "f", "F", "s", "S", "p", "P", "j", "J", "c", "C", "d", "D", "."]);
+        const quads: Array<Array<{ x: number; y: number }>> = [[], [], [], []];
+
+        for (let r = 1; r < numRows - 1; r++) {
+          for (let c = 1; c < numCols - 1; c++) {
+            const ch = rows[r][c];
+            if (!landChars.has(ch)) continue;
+            // map_grid row 0 is top of map (highest y); each cell is 8x8 tiles
+            const tx = c * 8 + 4;
+            const ty = (numRows - 1 - r) * 8 + 4;
+            const q = (r < numRows / 2 ? 0 : 2) + (c < numCols / 2 ? 0 : 1);
+            quads[q].push({ x: tx, y: ty });
+          }
+        }
+
+        const picked: Array<{ x: number; y: number }> = [];
+        for (const list of quads) {
+          if (list.length > 0) {
+            picked.push(list[Math.floor(list.length / 2)]);
+          }
+        }
+        if (picked.length > 0) {
+          while (picked.length < 4) {
+            const all = quads.flat();
+            if (all.length === 0) break;
+            picked.push(all[Math.floor(Math.random() * all.length)]);
+          }
+          return picked;
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+    return [
+      { x: 40, y: 40 },
+      { x: 88, y: 40 },
+      { x: 40, y: 88 },
+      { x: 88, y: 88 },
+    ];
+  }
+
+  private async detectSpeciesAt(x: number, y: number): Promise<string | undefined> {
+    try {
+      const res = await this.wb.callTool<{
+        units?: Array<{ species?: string }>;
+      }>("find_units", { x, y, radius: 14, sort: "nearest", limit: 6 }, 1200);
+      for (const u of res.units ?? []) {
+        if (u.species && PLAYABLE_SPECIES[u.species]) return u.species;
+      }
+    } catch {
+      // Non-fatal
+    }
+    return undefined;
+  }
+
+  private async pickSpawnLocation(
+    kingdomQuery?: string,
+  ): Promise<{ x: number; y: number; kingdom?: string; species?: string }> {
+    try {
+      // Refresh top kingdoms list if empty
+      if (this.state.kingdoms.length === 0) {
+        this.state.kingdoms = await this.wb.listKingdoms();
+      }
+
+      // Support numeric kingdom selection: !join 1 .. !join 4 matching the overlay's Top 4 Kingdoms
+      const topKingdoms = [...this.state.kingdoms].sort((a, b) => b.population - a.population).slice(0, 4);
+      let resolvedName = kingdomQuery;
+      if (kingdomQuery && /^[1-4]$/.test(kingdomQuery.trim())) {
+        const idx = Number(kingdomQuery.trim()) - 1;
+        if (topKingdoms[idx]) resolvedName = topKingdoms[idx].name;
+      }
+
       const cities = (await this.wb.listCities()) as WbCity[];
       const valid = cities.filter((c) => typeof c.x === "number" && typeof c.y === "number");
       if (valid.length > 0) {
         let chosen: WbCity | undefined;
-        if (kingdomQuery) {
-          const q = kingdomQuery.toLowerCase();
+        if (resolvedName) {
+          const q = resolvedName.toLowerCase();
           chosen = valid.find(
             (c) => c.kingdom?.toLowerCase().includes(q) || c.name.toLowerCase().includes(q),
           );
@@ -567,12 +677,16 @@ export class LiveDirector {
         if (!chosen) {
           chosen = valid[Math.floor(Math.random() * valid.length)];
         }
-        const jitterX = Math.floor((Math.random() - 0.5) * 6);
-        const jitterY = Math.floor((Math.random() - 0.5) * 6);
+        const cx = chosen.x ?? 64;
+        const cy = chosen.y ?? 64;
+        const species = await this.detectSpeciesAt(cx, cy);
+        const jitterX = Math.floor((Math.random() - 0.5) * 4);
+        const jitterY = Math.floor((Math.random() - 0.5) * 4);
         return {
-          x: Math.max(4, (chosen.x ?? 64) + jitterX),
-          y: Math.max(4, (chosen.y ?? 64) + jitterY),
+          x: Math.max(4, cx + jitterX),
+          y: Math.max(4, cy + jitterY),
           kingdom: chosen.kingdom ?? chosen.name,
+          species,
         };
       }
     } catch {

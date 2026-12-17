@@ -191,7 +191,7 @@ export class WorldBoxClient {
 
   setWindow(shape: "vertical" | "wide" | "square" | "fullscreen") {
     if (shape === "fullscreen") return this.callTool("set_window", { fullscreen: true });
-    return this.callTool("set_window", { shape });
+    return this.callTool("set_window", { fullscreen: false, shape });
   }
 
   uiSet(visible: boolean) {

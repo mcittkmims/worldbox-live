@@ -1164,6 +1164,8 @@
     const ttsQueue = [];
     let ttsPlaying = false;
     function enqueueTts(url) {
+      // Only play TTS inside OBS Browser Source (keeps local browser preview tabs 100% silent!)
+      if (!window.obsstudio) return;
       if (ttsQueue.length >= 4) ttsQueue.shift();
       ttsQueue.push(url);
       if (!ttsPlaying) pumpTts();

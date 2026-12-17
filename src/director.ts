@@ -1,0 +1,575 @@
+import { config } from "./config.js";
+import { LiveState, sanitizeUsername } from "./state.js";
+import type {
+  ChatCommandMessage,
+  OverlayAlert,
+  OverlayStateSnapshot,
+  PollOption,
+  ViewerHero,
+  WbCity,
+} from "./types.js";
+import { WorldBoxClient } from "./wb-client.js";
+
+const PLAYABLE_SPECIES: Record<string, string> = {
+  human: "human",
+  elf: "elf",
+  orc: "orc",
+  dwarf: "dwarf",
+  skeleton: "skeleton",
+  demon: "demon",
+  cold_one: "cold_one",
+  wolf: "wolf",
+  bear: "bear",
+};
+
+const DEFAULT_SPECIES = ["human", "elf", "orc", "dwarf"];
+const HERO_TRAITS = ["blessed", "strong", "agile", "tough", "giant", "fast", "regeneration"];
+
+export interface DirectorHooks {
+  onState: (snapshot: OverlayStateSnapshot) => void;
+  onAlert: (alert: OverlayAlert) => void;
+  onChatReply: (username: string, text: string) => void;
+}
+
+export class LiveDirector {
+  private wb: WorldBoxClient;
+  private state: LiveState;
+  private hooks: DirectorHooks;
+
+  private fastTimer: NodeJS.Timeout | null = null;
+  private mediumTimer: NodeJS.Timeout | null = null;
+  private pollTimer: NodeJS.Timeout | null = null;
+
+  private fastBusy = false;
+  private mediumBusy = false;
+  private pollBusy = false;
+  private lastBattleFocusAt = 0;
+
+  constructor(wb: WorldBoxClient, state: LiveState, hooks: DirectorHooks) {
+    this.wb = wb;
+    this.state = state;
+    this.hooks = hooks;
+  }
+
+  async start(): Promise<void> {
+    const up = await this.wb.ping();
+    console.log(
+      up
+        ? `[WorldBox] Connected to mod on ${config.worldboxHost}:${config.worldboxPort}`
+        : `[WorldBox] Waiting for WorldBox mod on ${config.worldboxHost}:${config.worldboxPort}...`,
+    );
+
+    this.fastTimer = setInterval(() => void this.fastTick(), 200);
+    this.mediumTimer = setInterval(() => void this.mediumTick(), 2500);
+    this.pollTimer = setInterval(() => void this.pollTick(), 1000);
+    this.emitState();
+  }
+
+  stop(): void {
+    if (this.fastTimer) clearInterval(this.fastTimer);
+    if (this.mediumTimer) clearInterval(this.mediumTimer);
+    if (this.pollTimer) clearInterval(this.pollTimer);
+  }
+
+  /** Handle an incoming chat message from YouTube or the local mock panel. */
+  async handleChat(msg: ChatCommandMessage): Promise<string | null> {
+    const text = msg.text.trim();
+    if (!text) return null;
+
+    const username = sanitizeUsername(msg.username);
+    const userId = msg.userId || username.toLowerCase();
+    const lower = text.toLowerCase();
+
+    // Quick vote: "1" | "2" | "3" | "4" or "!vote 1"
+    const voteMatch = lower.match(/^(?:!vote\s+)?([1-4])$/);
+    if (voteMatch) {
+      const choice = voteMatch[1] as "1" | "2" | "3" | "4";
+      const opt = this.state.castVote(userId, choice);
+      if (opt) {
+        this.emitState();
+        return `${username} voted for ${opt.emoji} ${opt.label}!`;
+      }
+      return null;
+    }
+
+    if (lower.startsWith("!spawn") || lower.startsWith("!join")) {
+      const arg = text.split(/\s+/).slice(1).join(" ").trim();
+      return this.handleSpawnCommand(userId, username, lower.startsWith("!join") ? "join" : "spawn", arg);
+    }
+
+    if (lower === "!me" || lower === "!stats") {
+      return this.handleMeCommand(userId, username);
+    }
+
+    if (lower === "!cam" || lower === "!find") {
+      return this.handleCamCommand(userId, username);
+    }
+
+    return null;
+  }
+
+  private async handleSpawnCommand(
+    userId: string,
+    username: string,
+    mode: "spawn" | "join",
+    arg: string,
+  ): Promise<string> {
+    const existing = this.state.getViewerByUserId(userId);
+    if (existing?.alive) {
+      const reply = `@${username} your hero is already alive (Age ${existing.age}, ${existing.kills} kills)! Type !cam to find them.`;
+      this.hooks.onChatReply(username, reply);
+      return reply;
+    }
+
+    const cooldownUntil = this.state.respawnCooldowns.get(userId) ?? 0;
+    if (Date.now() < cooldownUntil) {
+      const secs = Math.ceil((cooldownUntil - Date.now()) / 1000);
+      const reply = `@${username} respawn cooldown: ${secs}s remaining.`;
+      this.hooks.onChatReply(username, reply);
+      return reply;
+    }
+
+    if (!this.wb.connected && !(await this.wb.ping())) {
+      const reply = `WorldBox is not connected yet — launch WorldBox with Experimental mode enabled.`;
+      this.hooks.onChatReply(username, reply);
+      return reply;
+    }
+
+    let species = DEFAULT_SPECIES[Math.floor(Math.random() * DEFAULT_SPECIES.length)];
+    let targetKingdom: string | undefined;
+
+    if (mode === "spawn" && arg) {
+      const key = arg.toLowerCase().replace(/\s+/g, "_");
+      if (PLAYABLE_SPECIES[key]) species = PLAYABLE_SPECIES[key];
+    } else if (mode === "join" && arg) {
+      targetKingdom = arg;
+    }
+
+    const loc = await this.pickSpawnLocation(targetKingdom);
+    const spawned = await this.wb.spawnUnit(species, loc.x, loc.y, 1);
+    const unitId = spawned.unit_ids?.[0];
+    if (!unitId) {
+      const reply = `@${username} couldn't spawn right now — try again in a moment!`;
+      this.hooks.onChatReply(username, reply);
+      return reply;
+    }
+
+    const trait = HERO_TRAITS[Math.floor(Math.random() * HERO_TRAITS.length)];
+    await this.wb.editUnit(unitId, {
+      name: username,
+      favorite: true,
+      add_traits: [trait],
+      full_health: true,
+    });
+
+    let detail = null;
+    try {
+      detail = await this.wb.getUnit(unitId);
+    } catch {
+      // Fallback to defaults if unit detail isn't ready yet
+    }
+
+    const hero: ViewerHero = {
+      userId,
+      username,
+      unitId,
+      species,
+      trait,
+      alive: true,
+      spawnedAt: Date.now(),
+      x: detail?.x ?? loc.x,
+      y: detail?.y ?? loc.y,
+      age: detail?.age ?? 0,
+      level: detail?.level ?? 1,
+      kills: detail?.kills ?? 0,
+      health: detail?.health ?? 100,
+      healthMax: detail?.health_max ?? 100,
+      kingdom: detail?.kingdom ?? loc.kingdom ?? "Wilderness",
+      king: Boolean(detail?.king),
+      doing: detail?.doing ?? "Exploring",
+    };
+
+    this.state.registerHero(hero);
+    this.state.enqueueSpotlight({
+      userId,
+      username,
+      unitId,
+      reason: "spawn",
+      durationSeconds: config.spawnSpotlightSeconds,
+    });
+
+    this.hooks.onAlert(
+      this.state.makeAlert(
+        "spawn",
+        `⚔️ ${username} Joined the World!`,
+        `${species.toUpperCase()} · ${hero.kingdom} · Trait: ${trait}`,
+        "#22c55e",
+        4000,
+      ),
+    );
+
+    const reply = `@${username} spawned as a ${trait} ${species} in ${hero.kingdom}!`;
+    this.hooks.onChatReply(username, reply);
+    this.emitState();
+    return reply;
+  }
+
+  private handleMeCommand(userId: string, username: string): string {
+    const hero = this.state.getViewerByUserId(userId);
+    if (!hero) {
+      const reply = `@${username} you don't have a hero yet! Type !spawn to enter the world.`;
+      this.hooks.onChatReply(username, reply);
+      return reply;
+    }
+    const status = hero.alive
+      ? `Alive (Age ${hero.age}) | ${hero.kills} Kills | HP ${hero.health}/${hero.healthMax} | ${hero.kingdom}`
+      : `Fallen (Age ${hero.age}, ${hero.kills} Kills) — type !spawn to reincarnate`;
+    const reply = `@${username}: ${status}`;
+    this.hooks.onChatReply(username, reply);
+    this.hooks.onAlert(this.state.makeAlert("info", `📊 ${username}`, status, "#38bdf8", 3500));
+    return reply;
+  }
+
+  private handleCamCommand(userId: string, username: string): string {
+    const hero = this.state.getViewerByUserId(userId);
+    if (!hero || !hero.alive) {
+      const reply = `@${username} you need a living hero first! Type !spawn.`;
+      this.hooks.onChatReply(username, reply);
+      return reply;
+    }
+    const cd = this.state.camCooldowns.get(userId) ?? 0;
+    if (Date.now() < cd) {
+      const secs = Math.ceil((cd - Date.now()) / 1000);
+      const reply = `@${username} !cam cooldown: ${secs}s remaining.`;
+      this.hooks.onChatReply(username, reply);
+      return reply;
+    }
+    this.state.camCooldowns.set(userId, Date.now() + config.camCooldownSeconds * 1000);
+    this.state.enqueueSpotlight({
+      userId,
+      username,
+      unitId: hero.unitId,
+      reason: "cam",
+      durationSeconds: config.camSpotlightSeconds,
+    });
+    const reply = `@${username} camera spotlight queued for your hero!`;
+    this.hooks.onChatReply(username, reply);
+    return reply;
+  }
+
+  /** Fast loop (200ms): refresh living viewer units + screen coords for floating nametags. */
+  private async fastTick(): Promise<void> {
+    if (this.fastBusy) return;
+    this.fastBusy = true;
+    try {
+      if (!this.wb.connected) {
+        this.emitState();
+        return;
+      }
+
+      const living = this.state.getLivingViewers();
+      for (const hero of living) {
+        try {
+          const detail = await this.wb.getUnit(hero.unitId);
+          const prevKills = hero.kills;
+          const wasKing = hero.king;
+
+          hero.x = detail.x;
+          hero.y = detail.y;
+          hero.age = detail.age;
+          hero.level = detail.level;
+          hero.kills = detail.kills ?? 0;
+          hero.health = detail.health ?? hero.health;
+          hero.healthMax = detail.health_max ?? hero.healthMax;
+          hero.kingdom = detail.kingdom ?? "Wilderness";
+          hero.king = Boolean(detail.king);
+          hero.doing = detail.doing ?? "";
+
+          if (hero.kills > prevKills) {
+            this.state.addFeed("kill", `⚔️ ${hero.username} reached ${hero.kills} kills!`);
+          }
+          if (!wasKing && hero.king) {
+            this.state.addFeed("king", `👑 ${hero.username} became King of ${hero.kingdom}!`);
+            this.hooks.onAlert(
+              this.state.makeAlert(
+                "info",
+                `👑 ALL HAIL KING ${hero.username.toUpperCase()}!`,
+                `Crowned ruler of ${hero.kingdom}`,
+                "#f59e0b",
+                5000,
+              ),
+            );
+          }
+
+          const pt = await this.wb.screenPoint(hero.x, hero.y);
+          hero.screen = {
+            nx: pt.screen_width > 0 ? pt.px / pt.screen_width : -1,
+            ny: pt.screen_height > 0 ? pt.py / pt.screen_height : -1,
+            onScreen: pt.on_screen,
+          };
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "";
+          if (msg.includes("no living unit")) {
+            const deathAlert = this.state.markHeroDead(hero);
+            this.hooks.onAlert(deathAlert);
+          } else {
+            // Transient TCP error; stop this tick cleanly
+            break;
+          }
+        }
+      }
+
+      this.emitState();
+    } finally {
+      this.fastBusy = false;
+    }
+  }
+
+  /** Medium loop (2.5s): maintain connection, update kingdoms, run camera spotlight / battle director. */
+  private async mediumTick(): Promise<void> {
+    if (this.mediumBusy) return;
+    this.mediumBusy = true;
+    try {
+      if (!this.wb.connected) {
+        const ok = await this.wb.ping();
+        if (!ok) return;
+        console.log("[WorldBox] Reconnected to mod.");
+      }
+
+      try {
+        this.state.kingdoms = await this.wb.listKingdoms();
+      } catch {
+        // Non-fatal
+      }
+
+      const now = Date.now();
+
+      // Clear expired spotlight
+      if (this.state.activeSpotlight && now >= this.state.activeSpotlight.endsAt) {
+        this.state.activeSpotlight = null;
+      }
+
+      // Start next queued spotlight if none active
+      if (!this.state.activeSpotlight && this.state.spotlightQueue.length > 0) {
+        const next = this.state.spotlightQueue.shift()!;
+        const hero = this.state.getViewerByUserId(next.userId);
+        if (hero?.alive) {
+          try {
+            await this.wb.cameraFollow(hero.unitId, 28);
+            this.state.activeSpotlight = {
+              ...next,
+              endsAt: now + next.durationSeconds * 1000,
+            };
+            this.state.cameraFocusLabel =
+              next.reason === "spawn"
+                ? `Spotlight · New Hero ${hero.username}`
+                : `Cam Request · ${hero.username}`;
+          } catch {
+            // Unit died before camera reached it
+          }
+        }
+      }
+
+      // If no spotlight active, glide camera to active battle every 12s
+      if (!this.state.activeSpotlight && now - this.lastBattleFocusAt > 12_000) {
+        this.lastBattleFocusAt = now;
+        try {
+          const action = await this.wb.findAction();
+          const battle = action.battles?.[0];
+          if (battle) {
+            await this.wb.cameraFollow(); // stop unit lock
+            await this.wb.cameraGoto(battle.x, battle.y, 38, 0.9);
+            this.state.cameraFocusLabel = battle.near_city
+              ? `⚔️ Battle near ${battle.near_city}`
+              : `⚔️ Active Battle (${battle.deaths} fallen)`;
+          } else {
+            const topHero = this.state
+              .getLivingViewers()
+              .sort((a, b) => b.kills - a.kills || b.age - a.age)[0];
+            if (topHero) {
+              await this.wb.cameraFollow(topHero.unitId, 32);
+              this.state.cameraFocusLabel = `🏆 Tracking #1 Hero · ${topHero.username}`;
+            }
+          }
+        } catch {
+          // Non-fatal
+        }
+      }
+
+      this.emitState();
+    } finally {
+      this.mediumBusy = false;
+    }
+  }
+
+  /** Poll loop (1s): check if active disaster poll finished and execute winner. */
+  private async pollTick(): Promise<void> {
+    if (this.pollBusy) return;
+    if (!this.state.isPollExpired()) return;
+    this.pollBusy = true;
+    try {
+      await this.executePollWinner();
+    } finally {
+      this.pollBusy = false;
+    }
+  }
+
+  async triggerPollNow(): Promise<PollOption> {
+    return this.executePollWinner();
+  }
+
+  private async executePollWinner(): Promise<PollOption> {
+    const winner = this.state.pickPollWinner();
+    this.state.startNewPoll();
+
+    this.state.addFeed("disaster", `${winner.emoji} Chat voted: ${winner.label}!`);
+    this.hooks.onAlert(
+      this.state.makeAlert(
+        "poll_win",
+        `${winner.emoji} ${winner.label.toUpperCase()}!`,
+        winner.votes > 0 ? `Chat Poll Winner (${winner.votes} votes)` : "Random World Event!",
+        "#f97316",
+        5000,
+      ),
+    );
+
+    if (this.wb.connected) {
+      try {
+        const target = await this.pickSpawnLocation();
+        await this.wb.cameraFollow();
+        await this.wb.cameraGoto(target.x, target.y, 44, 0.8);
+        this.state.cameraFocusLabel = `${winner.emoji} Event: ${winner.label}`;
+
+        switch (winner.id) {
+          case "meteorite":
+            await this.wb.usePower("meteorite", target.x, target.y);
+            break;
+          case "tornado":
+            await this.wb.triggerDisaster("tornado");
+            break;
+          case "mad_thoughts":
+            await this.wb.usePower("madness", target.x, target.y, { radius: 8 });
+            break;
+          case "dragon_attack":
+            await this.wb.spawnUnit("dragon", target.x, target.y, 1);
+            break;
+          case "zombie_plague":
+            await this.wb.usePower("zombie_infection", target.x, target.y, { radius: 6 });
+            break;
+          case "lightning_storm":
+            await this.wb.usePower("lightning", target.x, target.y, { radius: 10, spacing: 4, duration: 1.5 });
+            break;
+          case "earthquake":
+            await this.wb.usePower("earthquake", target.x, target.y);
+            break;
+          case "blessing_rain":
+            await this.wb.usePower("blessing", target.x, target.y, { radius: 12 });
+            break;
+        }
+      } catch (err) {
+        console.warn("[Director] Failed to execute poll event:", err instanceof Error ? err.message : err);
+      }
+    }
+
+    this.emitState();
+    return winner;
+  }
+
+  /** Helper: resize WorldBox to 1080x1920 vertical and hide in-game HUD. */
+  async prepVerticalWindow(hideHud = true): Promise<void> {
+    if (!this.wb.connected && !(await this.wb.ping())) {
+      throw new Error("WorldBox is not connected.");
+    }
+    await this.wb.setWindow("vertical");
+    await this.wb.uiSet(!hideHud);
+    await this.wb.pause(false);
+  }
+
+  private async pickSpawnLocation(kingdomQuery?: string): Promise<{ x: number; y: number; kingdom?: string }> {
+    try {
+      const cities = (await this.wb.listCities()) as WbCity[];
+      const valid = cities.filter((c) => typeof c.x === "number" && typeof c.y === "number");
+      if (valid.length > 0) {
+        let chosen: WbCity | undefined;
+        if (kingdomQuery) {
+          const q = kingdomQuery.toLowerCase();
+          chosen = valid.find(
+            (c) => c.kingdom?.toLowerCase().includes(q) || c.name.toLowerCase().includes(q),
+          );
+        }
+        if (!chosen) {
+          chosen = valid[Math.floor(Math.random() * valid.length)];
+        }
+        const jitterX = Math.floor((Math.random() - 0.5) * 6);
+        const jitterY = Math.floor((Math.random() - 0.5) * 6);
+        return {
+          x: Math.max(4, (chosen.x ?? 64) + jitterX),
+          y: Math.max(4, (chosen.y ?? 64) + jitterY),
+          kingdom: chosen.kingdom ?? chosen.name,
+        };
+      }
+    } catch {
+      // Fallback to center
+    }
+    return { x: 64, y: 64, kingdom: "Wilderness" };
+  }
+
+  private emitState(): void {
+    const living = this.state.getLivingViewers();
+    const spotlightId = this.state.activeSpotlight?.unitId ?? null;
+
+    const nametags = living
+      .filter((h) => h.screen?.onScreen)
+      .map((h) => ({
+        unitId: h.unitId,
+        username: h.username,
+        species: h.species,
+        kills: h.kills,
+        health: h.health,
+        healthMax: h.healthMax,
+        king: h.king,
+        isSpotlight: h.unitId === spotlightId,
+        nx: h.screen!.nx,
+        ny: h.screen!.ny,
+      }));
+
+    const leaderboard = [...living]
+      .sort((a, b) => b.kills - a.kills || b.age - a.age)
+      .slice(0, 5)
+      .map((h) => ({
+        username: h.username,
+        species: h.species,
+        kills: h.kills,
+        age: h.age,
+        kingdom: h.kingdom,
+        king: h.king,
+        health: h.health,
+        healthMax: h.healthMax,
+      }));
+
+    const kingdoms = [...this.state.kingdoms]
+      .sort((a, b) => b.population - a.population)
+      .slice(0, 4)
+      .map((k) => ({
+        name: k.name,
+        population: k.population,
+        warriors: k.warriors,
+        atWar: Boolean(k.wars && k.wars.length > 0),
+      }));
+
+    this.hooks.onState({
+      connected: this.wb.connected,
+      cameraFocusLabel: this.state.cameraFocusLabel,
+      spotlightUnitId: spotlightId,
+      nametags,
+      leaderboard,
+      kingdoms,
+      poll: this.state.getPollState(),
+      feed: this.state.feed,
+      stats: {
+        activeViewers: living.length,
+        totalSpawns: this.state.totalSpawns,
+      },
+    });
+  }
+}

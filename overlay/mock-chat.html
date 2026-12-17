@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WorldBox Live — Local Mock Chat & Control Panel</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 920px;
+      margin-inline: auto;
+    }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    .sub { color: #94a3b8; margin-bottom: 22px; font-size: 14px; }
+    .sub a { color: #38bdf8; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .card {
+      background: #1e293b;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    h2 { margin: 0 0 12px; font-size: 15px; text-transform: uppercase; letter-spacing: 0.7px; color: #cbd5e1; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      background: #334155;
+      margin-bottom: 14px;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; }
+    .dot.ok { background: #22c55e; }
+    .row { display: flex; gap: 8px; margin-bottom: 10px; }
+    input {
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 14px;
+      flex: 1;
+    }
+    button {
+      background: #6366f1;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #4f46e5; }
+    button.sec { background: #334155; }
+    button.sec:hover { background: #475569; }
+    button.warn { background: #ea580c; }
+    button.warn:hover { background: #c2410c; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .log {
+      background: #0b1120;
+      border-radius: 10px;
+      padding: 12px;
+      height: 260px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+    .log-entry { margin-bottom: 6px; }
+    .log-entry .ts { color: #64748b; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <h1>🎮 WorldBox Live — Local Sandbox Control Panel</h1>
+  <div class="sub">
+    OBS Browser Source URL: <a href="/overlay" target="_blank">/overlay</a> (1080×1920 transparent)
+  </div>
+
+  <div class="badge">
+    <span id="status-dot" class="dot"></span>
+    <span id="status-text">Checking WorldBox connection...</span>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Simulate Viewer Chat</h2>
+      <div class="row">
+        <input id="username" value="Alex" placeholder="Viewer username" />
+      </div>
+      <div class="row">
+        <input id="message" placeholder="Type !spawn, !vote 1, !me, !cam..." />
+        <button onclick="sendChat()">Send</button>
+      </div>
+      <div class="chips">
+        <button class="sec" onclick="quick('!spawn')">!spawn</button>
+        <button class="sec" onclick="quick('!spawn elf')">!spawn elf</button>
+        <button class="sec" onclick="quick('!spawn orc')">!spawn orc</button>
+        <button class="sec" onclick="quick('!me')">!me</button>
+        <button class="sec" onclick="quick('!cam')">!cam</button>
+        <button class="sec" onclick="quick('1')">Vote 1</button>
+        <button class="sec" onclick="quick('2')">Vote 2</button>
+        <button class="sec" onclick="quick('3')">Vote 3</button>
+        <button class="sec" onclick="quick('4')">Vote 4</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Host Actions</h2>
+      <div class="chips">
+        <button onclick="runAction('prep_window')">Prep 1080×1920 & Hide HUD</button>
+        <button class="sec" onclick="runAction('show_hud')">Restore WorldBox HUD</button>
+        <button class="sec" onclick="runAction('spawn_burst')">Spawn 5 Test Viewers</button>
+        <button class="warn" onclick="runAction('trigger_poll')">Trigger Poll Winner Now</button>
+      </div>
+      <h2 style="margin-top: 18px;">Live State Summary</h2>
+      <div id="summary" style="font-size: 13.5px; color: #cbd5e1; line-height: 1.6;">Waiting for state...</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top: 18px;">
+    <h2>Bot Replies & Action Log</h2>
+    <div id="log" class="log"></div>
+  </div>
+
+  <script>
+    const logEl = document.getElementById("log");
+    const statusDot = document.getElementById("status-dot");
+    const statusText = document.getElementById("status-text");
+    const summaryEl = document.getElementById("summary");
+    const msgInput = document.getElementById("message");
+
+    msgInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendChat();
+    });
+
+    function addLog(text) {
+      const div = document.createElement("div");
+      div.className = "log-entry";
+      const ts = new Date().toLocaleTimeString();
+      div.innerHTML = `<span class="ts">[${ts}]</span>${text}`;
+      logEl.prepend(div);
+    }
+
+    async function sendChat(overrideText) {
+      const username = document.getElementById("username").value.trim() || "Viewer";
+      const text = overrideText ?? msgInput.value.trim();
+      if (!text) return;
+      if (!overrideText) msgInput.value = "";
+      addLog(`💬 <b>${username}</b>: ${text}`);
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, text }),
+      });
+      const data = await res.json();
+      if (!data.ok) addLog(`❌ ${data.error}`);
+    }
+
+    function quick(cmd) { sendChat(cmd); }
+
+    async function runAction(action) {
+      addLog(`⚙️ Running action: ${action}...`);
+      const res = await fetch("/api/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      addLog(data.ok ? `✅ ${JSON.stringify(data.result)}` : `❌ ${data.error}`);
+    }
+
+    function connect() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      const ws = new WebSocket(`${proto}://${location.host}`);
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "state") {
+          const s = msg.data;
+          statusDot.classList.toggle("ok", s.connected);
+          statusText.textContent = s.connected
+            ? `Connected to WorldBox · ${s.stats.activeViewers} Living Heroes`
+            : "Waiting for WorldBox (start game with Experimental mode on)";
+          summaryEl.innerHTML = `
+            <div><b>Camera:</b> ${s.cameraFocusLabel}</div>
+            <div><b>Visible Nametags:</b> ${s.nametags.length}</div>
+            <div><b>Poll Round #${s.poll.round}:</b> ${s.poll.remainingSeconds}s left (${s.poll.totalVotes} votes)</div>
+          `;
+        } else if (msg.type === "chat_reply") {
+          addLog(`🤖 ${msg.data.text}`);
+        }
+      };
+      ws.onclose = () => setTimeout(connect, 1500);
+    }
+
+    connect();
+  </script>
+</body>
+</html>

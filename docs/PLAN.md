@@ -70,11 +70,11 @@ WorldBox units are tiny on a full map, so viewer visibility is treated as a firs
 ## 5. Milestones
 
 ### Milestone 1 — Local Sandbox MVP
-- [ ] Implement `wb-client.ts` (TCP client to `127.0.0.1:47017` with reconnect)
-- [ ] Implement `state.ts` (viewer-to-unit registry, kill/death diffing, cooldowns)
-- [ ] Implement `director.ts` (spawn spotlight queue, auto-battle camera via `find_action`, 2-minute disaster poll)
-- [ ] Build `overlay/index.html` (`1080×1920` transparent OBS Browser Source: floating nametags, Top 5 leaderboard, poll bar, spawn/death banners)
-- [ ] Build `overlay/mock-chat.html` to simulate `!spawn`, `!vote`, `!me`, `!cam` locally
+- [x] Implement `wb-client.ts` (TCP client to `127.0.0.1:47017` with reconnect)
+- [x] Implement `state.ts` (viewer-to-unit registry, kill/death diffing, cooldowns)
+- [x] Implement `director.ts` (spawn spotlight queue, auto-battle camera via `find_action`, 2-minute disaster poll)
+- [x] Build `overlay/index.html` (`1080×1920` transparent OBS Browser Source: floating nametags, Top 5 leaderboard, poll bar, spawn/death banners)
+- [x] Build `overlay/mock-chat.html` to simulate `!spawn`, `!vote`, `!me`, `!cam` locally
 - [ ] Verify end-to-end in OBS Studio capturing WorldBox at `1080×1920`
 
 ### Milestone 2 — Live YouTube Test

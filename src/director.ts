@@ -22,7 +22,13 @@ const PLAYABLE_SPECIES: Record<string, string> = {
   bear: "bear",
 };
 
-const DEFAULT_SPECIES = ["human", "elf", "orc", "dwarf"];
+const DEFAULT_SPECIES = ["human", "elf", "orc", "dwarf"] as const;
+const SPECIES_LABELS: Record<string, string> = {
+  human: "Humans",
+  elf: "Elves",
+  orc: "Orcs",
+  dwarf: "Dwarves",
+};
 const HERO_TRAITS = ["blessed", "strong", "agile", "tough", "giant", "fast", "regeneration"];
 
 function formatKingdom(raw?: string): string {
@@ -51,6 +57,9 @@ export class LiveDirector {
   private lastBattleFocusAt = 0;
   private batchSupported = true;
   private kingdomSpeciesCache = new Map<string, string>();
+  private speciesPopulations = new Map<string, number>();
+  private lastSpeciesReviveAt = new Map<string, number>();
+  private rulesApplied = false;
 
   constructor(wb: WorldBoxClient, state: LiveState, hooks: DirectorHooks) {
     this.wb = wb;
@@ -399,6 +408,10 @@ export class LiveDirector {
         console.log("[WorldBox] Reconnected to mod.");
       }
 
+      if (!this.rulesApplied) {
+        await this.applyEternalWorldRules();
+      }
+
       try {
         this.state.kingdoms = await this.wb.listKingdoms();
         for (const k of this.state.kingdoms) {
@@ -407,6 +420,7 @@ export class LiveDirector {
             if (sp) this.kingdomSpeciesCache.set(k.id, sp);
           }
         }
+        await this.ensureAllSpeciesSurvive();
       } catch {
         // Non-fatal
       }
@@ -561,6 +575,54 @@ export class LiveDirector {
     await this.wb.pause(false);
   }
 
+  /** Enforce 1-kingdom-per-species rules: no rebellions, no border stealing/occupation, 100 pop cap per city. */
+  async applyEternalWorldRules(): Promise<void> {
+    try {
+      await this.wb.callTool("set_world_law", { id: "world_law_rebellions", enabled: false });
+      await this.wb.callTool("set_world_law", { id: "world_law_border_stealing", enabled: false });
+      await this.wb.callTool("set_world_law", { id: "world_law_kingdom_expansion", enabled: false });
+      await this.wb.callTool("set_world_law", { id: "world_law_civ_limit_population_100", enabled: true });
+      await this.wb.callTool("set_world_law", { id: "world_law_diplomacy", enabled: true });
+      this.rulesApplied = true;
+      console.log("[Director] Applied Eternal 4-Species world laws (no rebellions, no border stealing, no expansion).");
+    } catch (err) {
+      console.warn("[Director] Could not apply world laws:", err instanceof Error ? err.message : err);
+    }
+  }
+
+  /** Guarantee at least 1 living member of each of the 4 core species exists at all times. */
+  private async ensureAllSpeciesSurvive(): Promise<void> {
+    const now = Date.now();
+    const spots = await this.findLandQuadrants();
+
+    for (let i = 0; i < DEFAULT_SPECIES.length; i++) {
+      const sp = DEFAULT_SPECIES[i];
+      try {
+        const res = await this.wb.callTool<{ matched?: number }>(
+          "find_units",
+          { species: sp, limit: 1 },
+          1500,
+        );
+        const count = res.matched ?? 0;
+        this.speciesPopulations.set(sp, count);
+
+        if (count === 0) {
+          const lastRevive = this.lastSpeciesReviveAt.get(sp) ?? 0;
+          if (now - lastRevive > 15_000) {
+            this.lastSpeciesReviveAt.set(sp, now);
+            const spot = spots[i] ?? { x: 64, y: 64 };
+            await this.wb.spawnUnit(sp, spot.x, spot.y, 1);
+            this.speciesPopulations.set(sp, 1);
+            const label = SPECIES_LABELS[sp] ?? sp;
+            this.state.addFeed("world", `${label} wiped out! A lone survivor emerged to rebuild!`);
+          }
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+  }
+
   /** Seed 4 distinct NPC civilizations (Human, Elf, Orc, Dwarf) on land tiles across the map. */
   async seedKingdoms(npcsPerRace = 12): Promise<{ spawnedRaces: string[] }> {
     if (!this.wb.connected && !(await this.wb.ping())) {
@@ -658,51 +720,65 @@ export class LiveDirector {
     kingdomQuery?: string,
   ): Promise<{ x: number; y: number; kingdom?: string; species?: string }> {
     try {
-      // Refresh top kingdoms list if empty
-      if (this.state.kingdoms.length === 0) {
-        this.state.kingdoms = await this.wb.listKingdoms();
-      }
-
-      // Support numeric kingdom selection (!join 1..4) OR species name (!join orc / !join elves)
-      const topKingdoms = [...this.state.kingdoms].sort((a, b) => b.population - a.population).slice(0, 4);
-      let resolvedName = kingdomQuery;
+      // Fixed 1..4 mapping: 1=human, 2=elf, 3=orc, 4=dwarf
+      let targetSpecies: string | undefined;
       if (kingdomQuery) {
         const q = kingdomQuery.trim().toLowerCase();
         if (/^[1-4]$/.test(q)) {
-          const idx = Number(q) - 1;
-          if (topKingdoms[idx]) resolvedName = topKingdoms[idx].name;
+          targetSpecies = DEFAULT_SPECIES[Number(q) - 1];
         } else {
           const singular = q.replace(/ves$/, "f").replace(/s$/, "");
-          const bySpecies = topKingdoms.find((k) => this.kingdomSpeciesCache.get(k.id) === singular);
-          if (bySpecies) resolvedName = bySpecies.name;
+          if ((DEFAULT_SPECIES as readonly string[]).includes(singular)) {
+            targetSpecies = singular;
+          }
         }
       }
 
-      const cities = (await this.wb.listCities()) as WbCity[];
-      const valid = cities.filter((c) => typeof c.x === "number" && typeof c.y === "number");
-      if (valid.length > 0) {
-        let chosen: WbCity | undefined;
-        if (resolvedName) {
-          const q = resolvedName.toLowerCase();
-          chosen = valid.find(
-            (c) => c.kingdom?.toLowerCase().includes(q) || c.name.toLowerCase().includes(q),
-          );
-        }
-        if (!chosen) {
-          chosen = valid[Math.floor(Math.random() * valid.length)];
-        }
-        const cx = chosen.x ?? 64;
-        const cy = chosen.y ?? 64;
-        const species = await this.detectSpeciesAt(cx, cy);
+      if (!targetSpecies) {
+        targetSpecies = DEFAULT_SPECIES[Math.floor(Math.random() * DEFAULT_SPECIES.length)];
+      }
+
+      // Find the main living kingdom of that species (largest pop)
+      const matchingKingdom = [...this.state.kingdoms]
+        .filter((k) => this.kingdomSpeciesCache.get(k.id) === targetSpecies)
+        .sort((a, b) => b.population - a.population)[0];
+
+      if (matchingKingdom && matchingKingdom.capital_x !== undefined && matchingKingdom.capital_y !== undefined) {
         const jitterX = Math.floor((Math.random() - 0.5) * 4);
         const jitterY = Math.floor((Math.random() - 0.5) * 4);
         return {
-          x: Math.max(4, cx + jitterX),
-          y: Math.max(4, cy + jitterY),
-          kingdom: chosen.kingdom ?? chosen.name,
-          species,
+          x: Math.max(4, matchingKingdom.capital_x + jitterX),
+          y: Math.max(4, matchingKingdom.capital_y + jitterY),
+          kingdom: SPECIES_LABELS[targetSpecies] ?? matchingKingdom.name,
+          species: targetSpecies,
         };
       }
+
+      // If no kingdom exists yet for that species, spawn near an existing member of that species
+      const existing = await this.wb.callTool<{ units?: Array<{ x: number; y: number }> }>(
+        "find_units",
+        { species: targetSpecies, limit: 1 },
+        1200,
+      );
+      if (existing.units && existing.units.length > 0) {
+        return {
+          x: Math.max(4, Math.round(existing.units[0].x)),
+          y: Math.max(4, Math.round(existing.units[0].y)),
+          kingdom: SPECIES_LABELS[targetSpecies] ?? targetSpecies,
+          species: targetSpecies,
+        };
+      }
+
+      // Fallback to their home land quadrant
+      const spots = await this.findLandQuadrants();
+      const idx = Math.max(0, DEFAULT_SPECIES.indexOf(targetSpecies as (typeof DEFAULT_SPECIES)[number]));
+      const spot = spots[idx] ?? { x: 64, y: 64 };
+      return {
+        x: spot.x,
+        y: spot.y,
+        kingdom: SPECIES_LABELS[targetSpecies] ?? targetSpecies,
+        species: targetSpecies,
+      };
     } catch {
       // Fallback to center
     }
@@ -831,17 +907,22 @@ export class LiveDirector {
         healthMax: h.healthMax,
       }));
 
-    const kingdoms = [...this.state.kingdoms]
-      .sort((a, b) => b.population - a.population)
-      .slice(0, 4)
-      .map((k) => ({
-        id: k.id,
-        name: k.name,
-        species: this.kingdomSpeciesCache.get(k.id) ?? "unknown",
-        population: k.population,
-        warriors: k.warriors,
-        atWar: Boolean(k.wars && k.wars.length > 0),
-      }));
+    // Always emit the 4 fixed species slots (1=Humans, 2=Elves, 3=Orcs, 4=Dwarves)
+    const kingdoms = DEFAULT_SPECIES.map((sp) => {
+      const matching = this.state.kingdoms.filter((k) => this.kingdomSpeciesCache.get(k.id) === sp);
+      const pop =
+        matching.reduce((sum, k) => sum + k.population, 0) || (this.speciesPopulations.get(sp) ?? 0);
+      const warriors = matching.reduce((sum, k) => sum + k.warriors, 0);
+      const atWar = matching.some((k) => Boolean(k.wars && k.wars.length > 0));
+      return {
+        id: sp,
+        name: SPECIES_LABELS[sp] ?? sp,
+        species: sp,
+        population: pop,
+        warriors,
+        atWar,
+      };
+    });
 
     this.hooks.onState({
       connected: this.wb.connected,

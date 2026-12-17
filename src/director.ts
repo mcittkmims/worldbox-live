@@ -1046,9 +1046,9 @@ export class LiveDirector {
       await this.wb.callTool("set_speed", { id: "x2" });
       await this.wb.pause(false);
 
-      // Phase 1: The Sky Falls (4s)
-      this.state.addFeed("disaster", "STAGE 1: Earthquakes & Meteor Barrage!");
-      await this.wb.usePower("cloud_lava", 80, 175, { x2: 180, y2: 175, spacing: 35, duration: 0.8 });
+      // Phase 1: The Sky Falls (4s) — lightning + earthquakes + meteor barrage (no lingering sky clouds!)
+      this.state.addFeed("disaster", "STAGE 1: Lightning, Earthquakes & Meteor Barrage!");
+      await this.wb.usePower("lightning", 64, 175, { x2: 192, y2: 175, spacing: 24, duration: 0.7 });
       await this.wb.usePower("earthquake", 88, 128);
       await this.wb.usePower("earthquake", 168, 128);
       for (const [mx, my] of [

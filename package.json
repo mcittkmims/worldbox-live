@@ -7,10 +7,12 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p .",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "auth:youtube": "tsx src/auth-youtube.ts"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "youtube-chat": "^2.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

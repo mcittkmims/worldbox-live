@@ -91,6 +91,18 @@
     <span id="status-text">Checking WorldBox connection...</span>
   </div>
 
+  <div class="card" style="margin-bottom: 18px;">
+    <h2>📺 YouTube Live Chat Connection</h2>
+    <div class="row">
+      <input id="yt-target" placeholder="Paste YouTube Live URL, Video ID, or @channelHandle..." />
+      <button onclick="connectYouTube()">Connect Live Chat</button>
+      <button class="sec" onclick="disconnectYouTube()">Disconnect</button>
+    </div>
+    <div id="yt-status" style="font-size: 13px; color: #94a3b8;">
+      Not connected to YouTube Live Chat (reading needs zero API keys; optional OAuth enables in-chat !me replies).
+    </div>
+  </div>
+
   <div class="grid">
     <div class="card">
       <h2>Simulate Viewer Chat</h2>
@@ -172,16 +184,48 @@
 
     function quick(cmd) { sendChat(cmd); }
 
-    async function runAction(action) {
+    async function runAction(action, extra = {}) {
       addLog(`⚙️ Running action: ${action}...`);
       const res = await fetch("/api/action", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({ action, ...extra }),
       });
       const data = await res.json();
       addLog(data.ok ? `✅ ${JSON.stringify(data.result)}` : `❌ ${data.error}`);
+      return data;
     }
+
+    async function connectYouTube() {
+      const target = document.getElementById("yt-target").value.trim();
+      if (!target) return addLog("❌ Paste a YouTube Live URL, Video ID, or @handle first.");
+      const res = await runAction("youtube_connect", { target });
+      if (res.ok && res.result) renderYouTubeStatus(res.result);
+    }
+
+    async function disconnectYouTube() {
+      const res = await runAction("youtube_disconnect");
+      if (res.ok && res.result) renderYouTubeStatus(res.result);
+    }
+
+    function renderYouTubeStatus(st) {
+      const el = document.getElementById("yt-status");
+      if (!st) return;
+      if (st.connected) {
+        const replyNote = st.replyReady
+          ? "In-chat !me replies: ON"
+          : st.replyConfigured
+            ? "In-chat !me replies: binding..."
+            : "In-chat !me replies: OFF (run npm run auth:youtube to enable)";
+        el.innerHTML = `<span style="color:#4ade80;font-weight:700;">● LIVE CHAT CONNECTED</span> (ID: ${st.liveId || st.target}) · ${st.messagesReceived} msgs · ${replyNote}`;
+      } else if (st.lastError) {
+        el.innerHTML = `<span style="color:#f87171;">● Disconnected:</span> ${st.lastError}`;
+      } else {
+        el.textContent = "Not connected to YouTube Live Chat.";
+      }
+    }
+
+    fetch("/api/youtube/status").then(r => r.json()).then(d => d.ok && renderYouTubeStatus(d.status)).catch(() => {});
 
     function connect() {
       const proto = location.protocol === "https:" ? "wss" : "ws";
@@ -201,6 +245,8 @@
           `;
         } else if (msg.type === "chat_reply") {
           addLog(`🤖 ${msg.data.text}`);
+        } else if (msg.type === "youtube_status") {
+          renderYouTubeStatus(msg.data);
         }
       };
       ws.onclose = () => setTimeout(connect, 1500);

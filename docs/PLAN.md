@@ -75,12 +75,12 @@ WorldBox units are tiny on a full map, so viewer visibility is treated as a firs
 - [x] Implement `director.ts` (spawn spotlight queue, auto-battle camera via `find_action`, 2-minute disaster poll)
 - [x] Build `overlay/index.html` (`1080×1920` transparent OBS Browser Source: floating nametags, Top 5 leaderboard, poll bar, spawn/death banners)
 - [x] Build `overlay/mock-chat.html` to simulate `!spawn`, `!vote`, `!me`, `!cam` locally
-- [ ] Verify end-to-end in OBS Studio capturing WorldBox at `1080×1920`
+- [x] Verify end-to-end in OBS Studio capturing WorldBox at `1080×1920`
 
 ### Milestone 2 — Live YouTube Test
-- [ ] Add YouTube Live Chat adapter (`src/chat/youtube.ts`)
-- [ ] Add username sanitization + profanity blocklist
-- [ ] Tune camera pacing, font sizes, and safe zones for YouTube Shorts/Vertical Live UI (avoiding YouTube's bottom title/chat overlay overlap)
+- [x] Add YouTube Live Chat adapter (`src/chat/youtube.ts`) + optional OAuth replier (`src/chat/youtube-reply.ts` & `npm run auth:youtube`)
+- [x] Add username sanitization + profanity blocklist
+- [x] Tune camera pacing, font sizes, and safe zones for YouTube Shorts/Vertical Live UI (avoiding YouTube's bottom title/chat overlay overlap)
 - [ ] Run a 1–2 hour unlisted vertical test stream and verify latency, FPS, and chat responsiveness
 
 ### Milestone 3 — 24/7 Production Hardening

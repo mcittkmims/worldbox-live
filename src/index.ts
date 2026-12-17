@@ -1,3 +1,5 @@
+import { YouTubeChatReplier } from "./chat/youtube-reply.js";
+import { YouTubeChatReader } from "./chat/youtube.js";
 import { config } from "./config.js";
 import { LiveDirector } from "./director.js";
 import { OverlayServer } from "./server.js";
@@ -6,12 +8,45 @@ import { WorldBoxClient } from "./wb-client.js";
 
 const wb = new WorldBoxClient(config.worldboxHost, config.worldboxPort);
 const state = new LiveState();
+const ytReplier = new YouTubeChatReplier();
 
 let director: LiveDirector;
+let server: OverlayServer;
 
-const server = new OverlayServer({
+const ytReader = new YouTubeChatReader(
+  (msg) => {
+    void director.handleChat(msg);
+  },
+  (status) => {
+    server?.broadcastYouTubeStatus({
+      ...status,
+      replyConfigured: ytReplier.isConfigured(),
+      replyReady: ytReplier.isReady(),
+    });
+    if (status.connected && status.liveId && ytReplier.isConfigured() && !ytReplier.isReady()) {
+      void ytReplier.bindToLiveVideo(status.liveId).then(() => {
+        server?.broadcastYouTubeStatus({
+          ...ytReader.getStatus(),
+          replyConfigured: ytReplier.isConfigured(),
+          replyReady: ytReplier.isReady(),
+        });
+      });
+    }
+  },
+);
+
+function getYouTubeStatus() {
+  return {
+    ...ytReader.getStatus(),
+    replyConfigured: ytReplier.isConfigured(),
+    replyReady: ytReplier.isReady(),
+  };
+}
+
+server = new OverlayServer({
   onChatCommand: (msg) => director.handleChat(msg),
-  onAction: async (action) => {
+  getYouTubeStatus,
+  onAction: async (action, payload) => {
     switch (action) {
       case "trigger_poll":
         return director.triggerPollNow();
@@ -25,6 +60,18 @@ const server = new OverlayServer({
         return director.seedKingdoms(12);
       case "world_overview":
         return director.showWorldOverview(6);
+      case "youtube_connect": {
+        const target = String(payload?.target || config.youtubeLiveUrl || "").trim();
+        const st = await ytReader.connect(target);
+        if (st.liveId && ytReplier.isConfigured()) {
+          await ytReplier.bindToLiveVideo(st.liveId);
+        }
+        return getYouTubeStatus();
+      }
+      case "youtube_disconnect":
+        ytReader.disconnect();
+        ytReplier.clearBinding();
+        return getYouTubeStatus();
       case "spawn_burst": {
         const names = ["Alex", "Maya", "Kai", "Luna", "Sam"];
         const replies: string[] = [];
@@ -47,19 +94,30 @@ const server = new OverlayServer({
 director = new LiveDirector(wb, state, {
   onState: (snapshot) => server.broadcastState(snapshot),
   onAlert: (alert) => server.broadcastAlert(alert),
-  onChatReply: (username, text) => server.broadcastChatReply(username, text),
+  onChatReply: (username, text) => {
+    server.broadcastChatReply(username, text);
+    ytReplier.enqueueReply(text);
+  },
 });
 
 async function main() {
   await server.listen(config.overlayPort);
   console.log(`\n🚀 WorldBox Live running!`);
   console.log(`   OBS Overlay (1080×1920): http://localhost:${config.overlayPort}/overlay`);
-  console.log(`   Mock Chat Control Panel: http://localhost:${config.overlayPort}/mock\n`);
+  console.log(`   Control & Chat Panel:    http://localhost:${config.overlayPort}/mock\n`);
   await director.start();
+
+  if (config.youtubeLiveUrl) {
+    console.log(`[YouTubeChat] Auto-connecting to ${config.youtubeLiveUrl}...`);
+    ytReader.connect(config.youtubeLiveUrl).catch((err) => {
+      console.warn(`[YouTubeChat] Auto-connect failed: ${err instanceof Error ? err.message : err}`);
+    });
+  }
 }
 
 process.on("SIGINT", () => {
   console.log("\nShutting down WorldBox Live...");
+  ytReader.disconnect();
   director.stop();
   server.close();
   process.exit(0);

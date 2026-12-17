@@ -41,4 +41,7 @@ export const config = {
   populationCap: num("POPULATION_CAP", 800),
   chatMode: (process.env.CHAT_MODE || "mock") as "mock" | "youtube",
   youtubeLiveUrl: process.env.YOUTUBE_LIVE_URL || "",
+  youtubeClientId: process.env.YOUTUBE_CLIENT_ID || "",
+  youtubeClientSecret: process.env.YOUTUBE_CLIENT_SECRET || "",
+  youtubeRefreshToken: process.env.YOUTUBE_REFRESH_TOKEN || "",
 };

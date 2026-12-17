@@ -6,7 +6,8 @@ import type { ChatCommandMessage, OverlayAlert, OverlayStateSnapshot } from "./t
 
 export interface OverlayServerHandlers {
   onChatCommand: (msg: ChatCommandMessage) => Promise<string | null>;
-  onAction: (action: string) => Promise<unknown>;
+  onAction: (action: string, payload?: Record<string, unknown>) => Promise<unknown>;
+  getYouTubeStatus?: () => unknown;
 }
 
 export class OverlayServer {
@@ -48,10 +49,14 @@ export class OverlayServer {
         }
       }
 
+      if (req.method === "GET" && url.pathname === "/api/youtube/status") {
+        return this.sendJson(res, 200, { ok: true, status: handlers.getYouTubeStatus?.() ?? null });
+      }
+
       if (req.method === "POST" && url.pathname === "/api/action") {
         try {
-          const body = (await this.readJson(req)) as { action?: string };
-          const result = await handlers.onAction(String(body.action || ""));
+          const body = (await this.readJson(req)) as Record<string, unknown>;
+          const result = await handlers.onAction(String(body.action || ""), body);
           return this.sendJson(res, 200, { ok: true, result });
         } catch (err) {
           return this.sendJson(res, 500, {
@@ -97,6 +102,10 @@ export class OverlayServer {
 
   broadcastChatReply(username: string, text: string): void {
     this.broadcast({ type: "chat_reply", data: { username, text, timestamp: Date.now() } });
+  }
+
+  broadcastYouTubeStatus(status: unknown): void {
+    this.broadcast({ type: "youtube_status", data: status });
   }
 
   private broadcast(payload: unknown): void {

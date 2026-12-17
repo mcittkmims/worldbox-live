@@ -627,7 +627,32 @@ export class LiveDirector {
     }
   }
 
-  /** Find an unclaimed land tile via map_grid(owners); if none exists, carve a landing zone from the biggest empire. */
+  /** Verify a tile is dry, walkable, buildable land (not water, mountain, or lava); spiral out if needed. */
+  private async findDryTile(cx: number, cy: number): Promise<{ x: number; y: number } | null> {
+    const offsets: Array<[number, number]> = [[0, 0]];
+    for (let r = 1; r <= 6; r++) {
+      offsets.push([r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]);
+    }
+    for (const [dx, dy] of offsets) {
+      const tx = Math.max(2, Math.round(cx + dx));
+      const ty = Math.max(2, Math.round(cy + dy));
+      try {
+        const t = await this.wb.callTool<{ water?: boolean; mountain?: boolean; lava?: boolean }>(
+          "tile_info",
+          { x: tx, y: ty },
+          800,
+        );
+        if (!t.water && !t.mountain && !t.lava) {
+          return { x: tx, y: ty };
+        }
+      } catch {
+        // Out of bounds or transient error; try next offset
+      }
+    }
+    return null;
+  }
+
+  /** Find an unclaimed dry land tile via map_grid(owners); if none exists, carve a dry landing zone from the biggest empire. */
   private async findRevivalSpot(): Promise<{ x: number; y: number; carvedFrom?: string }> {
     try {
       const grid = await this.wb.callTool<{
@@ -654,8 +679,11 @@ export class LiveDirector {
           }
         }
 
-        if (unclaimed.length > 0) {
-          return unclaimed[Math.floor(Math.random() * unclaimed.length)];
+        // Shuffle unclaimed cells and verify the exact tile is dry, non-mountain land
+        const shuffled = unclaimed.sort(() => Math.random() - 0.5).slice(0, 12);
+        for (const cand of shuffled) {
+          const dry = await this.findDryTile(cand.x, cand.y);
+          if (dry) return dry;
         }
 
         // No free land left on the entire map — carve a beachhead from the biggest empire!
@@ -675,23 +703,25 @@ export class LiveDirector {
               }
             }
             if (empireCells.length > 0) {
-              // Pick a cell farthest from the capital so we carve an outer territory
               const capX = biggest.capital_x ?? 64;
               const capY = biggest.capital_y ?? 64;
               empireCells.sort((a, b) => Math.hypot(b.x - capX, b.y - capY) - Math.hypot(a.x - capX, a.y - capY));
-              const target = empireCells[0];
-              try {
-                await this.wb.usePower("demolish", target.x, target.y, { radius: 7 });
-                await this.wb.usePower("life_eraser", target.x, target.y, { radius: 7 });
-              } catch {
-                // Non-fatal
+              for (const cand of empireCells.slice(0, 8)) {
+                const dry = await this.findDryTile(cand.x, cand.y);
+                if (!dry) continue;
+                try {
+                  await this.wb.usePower("demolish", dry.x, dry.y, { radius: 7 });
+                  await this.wb.usePower("life_eraser", dry.x, dry.y, { radius: 7 });
+                } catch {
+                  // Non-fatal
+                }
+                const sp = this.kingdomSpeciesCache.get(biggest.id);
+                return {
+                  x: dry.x,
+                  y: dry.y,
+                  carvedFrom: sp ? (SPECIES_LABELS[sp] ?? biggest.name) : biggest.name,
+                };
               }
-              const sp = this.kingdomSpeciesCache.get(biggest.id);
-              return {
-                x: target.x,
-                y: target.y,
-                carvedFrom: sp ? (SPECIES_LABELS[sp] ?? biggest.name) : biggest.name,
-              };
             }
           }
         }
@@ -699,7 +729,8 @@ export class LiveDirector {
     } catch {
       // Fallback below
     }
-    return { x: 64, y: 64 };
+    const fallbackDry = await this.findDryTile(64, 64);
+    return fallbackDry ?? { x: 64, y: 64 };
   }
 
   /** Seed 4 distinct NPC civilizations (Human, Elf, Orc, Dwarf) on land tiles across the map. */
@@ -825,9 +856,14 @@ export class LiveDirector {
       if (matchingKingdom && matchingKingdom.capital_x !== undefined && matchingKingdom.capital_y !== undefined) {
         const jitterX = Math.floor((Math.random() - 0.5) * 4);
         const jitterY = Math.floor((Math.random() - 0.5) * 4);
+        const dry =
+          (await this.findDryTile(matchingKingdom.capital_x + jitterX, matchingKingdom.capital_y + jitterY)) ?? {
+            x: matchingKingdom.capital_x,
+            y: matchingKingdom.capital_y,
+          };
         return {
-          x: Math.max(4, matchingKingdom.capital_x + jitterX),
-          y: Math.max(4, matchingKingdom.capital_y + jitterY),
+          x: dry.x,
+          y: dry.y,
           kingdom: SPECIES_LABELS[targetSpecies] ?? matchingKingdom.name,
           species: targetSpecies,
         };

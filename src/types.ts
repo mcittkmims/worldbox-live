@@ -142,6 +142,20 @@ export interface OverlayAlert {
   durationMs: number;
 }
 
+export interface Gravestone {
+  id: string;
+  username: string;
+  cause: string;
+  x: number;
+  y: number;
+  expiresAt: number;
+  screen?: {
+    nx: number;
+    ny: number;
+    onScreen: boolean;
+  };
+}
+
 export interface OverlayStateSnapshot {
   connected: boolean;
   cameraFocusLabel: string;
@@ -155,6 +169,13 @@ export interface OverlayStateSnapshot {
     healthMax: number;
     king: boolean;
     isSpotlight: boolean;
+    nx: number;
+    ny: number;
+  }>;
+  gravestones: Array<{
+    id: string;
+    username: string;
+    cause: string;
     nx: number;
     ny: number;
   }>;

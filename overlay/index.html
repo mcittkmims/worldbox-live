@@ -60,6 +60,48 @@
         0 8px 0 rgba(0, 0, 0, 0.65);
     }
 
+    .wb-panel-death {
+      background: #2b1414;
+      border: 4px solid var(--ink);
+      box-shadow:
+        inset 3px 3px 0 var(--red-hi),
+        inset -3px -3px 0 #7a1b1b,
+        0 8px 0 rgba(0, 0, 0, 0.7);
+    }
+
+    .gravestone {
+      position: absolute;
+      left: 0;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      will-change: transform;
+      pointer-events: none;
+    }
+
+    .grave-label {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--red-hi);
+      white-space: nowrap;
+      text-shadow:
+        -2px 0 0 var(--ink), 2px 0 0 var(--ink),
+         0 -2px 0 var(--ink), 0 2px 0 var(--ink),
+         2px 2px 0 var(--ink);
+    }
+
+    .grave-cause {
+      font-family: "VT323", monospace;
+      font-size: 20px;
+      color: var(--parchment);
+      background: rgba(20, 16, 13, 0.85);
+      border: 2px solid var(--ink);
+      padding: 1px 6px;
+      white-space: nowrap;
+    }
+
     .px-icon {
       width: 18px;
       height: 18px;
@@ -448,6 +490,7 @@
 </head>
 <body>
   <div id="nametags"></div>
+  <div id="gravestones" style="position:absolute;inset:0;pointer-events:none;z-index:11;"></div>
 
   <div class="top-bar">
     <div class="left-col">
@@ -513,8 +556,10 @@
     const H = 1920;
 
     const CROWN_SVG = `<svg class="px-icon" viewBox="0 0 16 16"><path fill="#f4c542" d="M2 12h12v2H2zm0-8h2v3h2V4h4v3h2V4h2v7H2z"/><path fill="#ffe885" d="M7 4h2v2H7z"/></svg>`;
+    const SKULL_SVG = `<svg class="px-icon" style="width:24px;height:24px;" viewBox="0 0 16 16"><path fill="#14100d" d="M4 1h8v1h2v2h1v6h-2v2h-1v3H4v-3H3v-2H1V4h1V2h2z"/><path fill="#f4ebd0" d="M4 2h8v2h2v5h-2v2h-1v3H9v-2H7v2H5v-3H4V9H2V4h2z"/><path fill="#14100d" d="M4 5h3v3H4zm5 0h3v3H9zM7 9h2v2H7z"/></svg>`;
 
     const nametagsEl = document.getElementById("nametags");
+    const gravestonesEl = document.getElementById("gravestones");
     const liveSq = document.getElementById("live-sq");
     const liveStatus = document.getElementById("live-status");
     const camLabel = document.getElementById("cam-label");
@@ -528,7 +573,9 @@
     const alertSubtitle = document.getElementById("alert-subtitle");
 
     const tagNodes = new Map();
-    let alertTimeout = null;
+    const graveNodes = new Map();
+    const alertQueue = [];
+    let alertShowing = false;
 
     function fmtTime(sec) {
       const m = String(Math.floor(sec / 60)).padStart(2, "0");
@@ -567,8 +614,8 @@
           tagNodes.set(t.unitId, node);
         }
 
-        const x = Math.round(t.nx * W);
-        const y = Math.round(t.ny * H);
+        const x = (t.nx * W).toFixed(1);
+        const y = (t.ny * H).toFixed(1);
         node.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -145%)`;
         node.classList.toggle("spotlight", Boolean(t.isSpotlight));
 
@@ -597,6 +644,30 @@
       }
     }
 
+    function renderGravestones(list) {
+      const seen = new Set();
+      for (const g of list) {
+        seen.add(g.id);
+        let node = graveNodes.get(g.id);
+        if (!node) {
+          node = document.createElement("div");
+          node.className = "gravestone";
+          node.innerHTML = `${SKULL_SVG}<div class="grave-label">RIP ${esc(g.username)}</div><div class="grave-cause">${esc(g.cause)}</div>`;
+          gravestonesEl.appendChild(node);
+          graveNodes.set(g.id, node);
+        }
+        const x = (g.nx * W).toFixed(1);
+        const y = (g.ny * H).toFixed(1);
+        node.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -115%)`;
+      }
+      for (const [id, node] of graveNodes.entries()) {
+        if (!seen.has(id)) {
+          node.remove();
+          graveNodes.delete(id);
+        }
+      }
+    }
+
     function renderState(s) {
       liveSq.classList.toggle("offline", !s.connected);
       liveStatus.textContent = s.connected ? "LIVE · CHAT PLAYS GOD" : "WAITING FOR WORLDBOX";
@@ -604,6 +675,7 @@
       camLabel.textContent = stripEmoji(s.cameraFocusLabel || "AUTO-CAM").toUpperCase();
 
       renderNametags(s.nametags || []);
+      renderGravestones(s.gravestones || []);
 
       if (!s.leaderboard || s.leaderboard.length === 0) {
         lbRows.innerHTML = `<div class="lb-empty">Type !spawn in chat to enter!</div>`;
@@ -620,7 +692,7 @@
         `).join("");
       }
 
-      const feed = (s.feed || []).slice(0, 3);
+      const feed = (s.feed || []).slice(0, 5);
       feedEl.innerHTML = feed
         .map((f) => `<div class="feed-item ${esc(f.kind)}">${esc(stripEmoji(f.text))}</div>`)
         .join("");
@@ -642,13 +714,30 @@
     }
 
     function showAlert(a) {
-      alertTitle.textContent = stripEmoji(a.title).toUpperCase();
-      alertSubtitle.textContent = stripEmoji(a.subtitle || "");
-      alertBanner.classList.add("visible");
-      if (alertTimeout) clearTimeout(alertTimeout);
-      alertTimeout = setTimeout(() => {
+      if (alertQueue.length >= 6) alertQueue.shift();
+      alertQueue.push(a);
+      if (!alertShowing) pumpAlerts();
+    }
+
+    function pumpAlerts() {
+      const next = alertQueue.shift();
+      if (!next) {
+        alertShowing = false;
+        return;
+      }
+      alertShowing = true;
+      const isDeath = next.kind === "death";
+      alertBanner.className = isDeath ? "wb-panel-death visible" : "wb-panel-gold visible";
+      alertTitle.innerHTML = isDeath
+        ? `${SKULL_SVG} ${esc(stripEmoji(next.title).toUpperCase())}`
+        : esc(stripEmoji(next.title).toUpperCase());
+      alertTitle.style.color = isDeath ? "var(--red-hi)" : "var(--gold-hi)";
+      alertSubtitle.textContent = stripEmoji(next.subtitle || "");
+
+      setTimeout(() => {
         alertBanner.classList.remove("visible");
-      }, a.durationMs || 3800);
+        setTimeout(pumpAlerts, 250);
+      }, next.durationMs || 3800);
     }
 
     function connect() {

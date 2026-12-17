@@ -1,6 +1,7 @@
 import { config } from "./config.js";
 import type {
   FeedItem,
+  Gravestone,
   OverlayAlert,
   PollOption,
   PollState,
@@ -62,6 +63,8 @@ export class LiveState {
   public cameraFocusLabel = "Auto-Cam · Scanning World";
   public kingdoms: WbKingdom[] = [];
   public feed: FeedItem[] = [];
+  public gravestones: Gravestone[] = [];
+  public lastDisaster: { id: string; label: string; x: number; y: number; at: number } | null = null;
   public totalSpawns = 0;
 
   private pollRound = 0;
@@ -91,22 +94,37 @@ export class LiveState {
     this.addFeed("spawn", `⚔️ ${hero.username} entered as ${hero.species}`);
   }
 
-  markHeroDead(hero: ViewerHero): OverlayAlert {
+  markHeroDead(hero: ViewerHero, cause = "Fell in battle"): OverlayAlert {
     hero.alive = false;
     hero.diedAt = Date.now();
     this.respawnCooldowns.set(hero.userId, Date.now() + config.respawnCooldownSeconds * 1000);
 
     const killsText = hero.kills === 1 ? "1 kill" : `${hero.kills} kills`;
-    this.addFeed("death", `💀 ${hero.username} fell at age ${hero.age} (${killsText})`);
+    this.addFeed("death", `${hero.username} — ${cause} (Age ${hero.age}, ${killsText})`);
+
+    this.gravestones.push({
+      id: nextId("rip"),
+      username: hero.username,
+      cause,
+      x: hero.x,
+      y: hero.y,
+      expiresAt: Date.now() + 7000,
+    });
+    if (this.gravestones.length > 6) this.gravestones.shift();
 
     return {
       id: nextId("alert"),
       kind: "death",
-      title: `💀 ${hero.username} Fell in Battle`,
-      subtitle: `Age ${hero.age} · ${killsText} · Type !spawn in ${config.respawnCooldownSeconds}s`,
-      accent: "#ef4444",
+      title: `${hero.username} WAS KILLED!`,
+      subtitle: `${cause} · Age ${hero.age} · ${killsText} · !spawn in ${config.respawnCooldownSeconds}s`,
+      accent: "#d93b3b",
       durationMs: 4500,
     };
+  }
+
+  pruneGravestones(): void {
+    const now = Date.now();
+    this.gravestones = this.gravestones.filter((g) => g.expiresAt > now);
   }
 
   addFeed(kind: FeedItem["kind"], text: string): void {

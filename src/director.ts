@@ -65,7 +65,7 @@ export class LiveDirector {
         : `[WorldBox] Waiting for WorldBox mod on ${config.worldboxHost}:${config.worldboxPort}...`,
     );
 
-    this.fastTimer = setInterval(() => void this.fastTick(), 33);
+    this.fastTimer = setInterval(() => void this.fastTick(), 16);
     this.mediumTimer = setInterval(() => void this.mediumTick(), 2500);
     this.pollTimer = setInterval(() => void this.pollTick(), 1000);
     this.emitState();
@@ -163,7 +163,7 @@ export class LiveDirector {
     const trait = HERO_TRAITS[Math.floor(Math.random() * HERO_TRAITS.length)];
     await this.wb.editUnit(unitId, {
       name: username,
-      favorite: true,
+      favorite: false,
       add_traits: [trait],
       full_health: true,
     });
@@ -227,9 +227,10 @@ export class LiveDirector {
       this.hooks.onChatReply(username, reply);
       return reply;
     }
+    const killsText = hero.kills === 1 ? "1 kill" : `${hero.kills} kills`;
     const status = hero.alive
-      ? `Alive (Age ${hero.age}) | ${hero.kills} Kills | HP ${hero.health}/${hero.healthMax} | ${hero.kingdom}`
-      : `Fallen (Age ${hero.age}, ${hero.kills} Kills) — type !spawn to reincarnate`;
+      ? `Alive (Age ${hero.age}) | ${killsText} | HP ${hero.health}/${hero.healthMax} | ${hero.kingdom}`
+      : `Fallen (Age ${hero.age}, ${killsText}) — type !spawn to reincarnate`;
     const reply = `@${username}: ${status}`;
     this.hooks.onChatReply(username, reply);
     this.hooks.onAlert(this.state.makeAlert("info", `📊 ${username}`, status, "#38bdf8", 3500));
@@ -274,11 +275,12 @@ export class LiveDirector {
       }
 
       const living = this.state.getLivingViewers();
-      if (living.length === 0) {
+      this.state.pruneGravestones();
+      if (living.length === 0 && this.state.gravestones.length === 0) {
         return;
       }
 
-      if (this.batchSupported) {
+      if (this.batchSupported && living.length > 0) {
         try {
           const batch = await this.wb.unitsScreenState(living.map((h) => h.unitId));
           const byId = new Map(batch.units.map((u) => [u.id, u]));
@@ -286,8 +288,7 @@ export class LiveDirector {
           for (const hero of living) {
             const u = byId.get(hero.unitId);
             if (!u || !u.alive) {
-              const deathAlert = this.state.markHeroDead(hero);
-              this.hooks.onAlert(deathAlert);
+              await this.handleHeroDeath(hero);
               continue;
             }
 
@@ -305,7 +306,8 @@ export class LiveDirector {
             hero.king = Boolean(u.king);
 
             if (hero.kills > prevKills) {
-              this.state.addFeed("kill", `${hero.username} reached ${hero.kills} kills!`);
+              const kt = hero.kills === 1 ? "1 kill" : `${hero.kills} kills`;
+              this.state.addFeed("kill", `${hero.username} reached ${kt}!`);
             }
             if (!wasKing && hero.king) {
               this.state.addFeed("king", `${hero.username} became King of ${hero.kingdom}!`);
@@ -327,6 +329,7 @@ export class LiveDirector {
             };
           }
 
+          await this.updateGravestonePositions();
           this.emitState();
           return;
         } catch (err) {
@@ -340,6 +343,12 @@ export class LiveDirector {
         }
       }
 
+      if (living.length === 0) {
+        await this.updateGravestonePositions();
+        this.emitState();
+        return;
+      }
+
       // Fallback when running an older WorldBoxMcp.dll
       for (const hero of living) {
         try {
@@ -350,7 +359,7 @@ export class LiveDirector {
           hero.kills = detail.kills ?? 0;
           hero.health = detail.health ?? hero.health;
           hero.healthMax = detail.health_max ?? hero.healthMax;
-          hero.kingdom = detail.kingdom ?? "Wilderness";
+          hero.kingdom = formatKingdom(detail.kingdom);
           hero.king = Boolean(detail.king);
 
           const pt = await this.wb.screenPoint(hero.x, hero.y);
@@ -362,14 +371,14 @@ export class LiveDirector {
         } catch (err) {
           const msg = err instanceof Error ? err.message : "";
           if (msg.includes("no living unit")) {
-            const deathAlert = this.state.markHeroDead(hero);
-            this.hooks.onAlert(deathAlert);
+            await this.handleHeroDeath(hero);
           } else {
             break;
           }
         }
       }
 
+      await this.updateGravestonePositions();
       this.emitState();
     } finally {
       this.fastBusy = false;
@@ -487,6 +496,13 @@ export class LiveDirector {
     if (this.wb.connected) {
       try {
         const target = await this.pickSpawnLocation();
+        this.state.lastDisaster = {
+          id: winner.id,
+          label: winner.label,
+          x: target.x,
+          y: target.y,
+          at: Date.now(),
+        };
         await this.wb.cameraFollow();
         await this.wb.cameraGoto(target.x, target.y, 44, 0.8);
         this.state.cameraFocusLabel = `${winner.emoji} Event: ${winner.label}`;
@@ -565,6 +581,85 @@ export class LiveDirector {
     return { x: 64, y: 64, kingdom: "Wilderness" };
   }
 
+  private async handleHeroDeath(hero: ViewerHero): Promise<void> {
+    const cause = await this.detectCauseOfDeath(hero);
+    const deathAlert = this.state.markHeroDead(hero, cause);
+    this.hooks.onAlert(deathAlert);
+    this.hooks.onChatReply(hero.username, `@${hero.username} was killed! (${cause})`);
+
+    // Glide Death Cam to the death spot if not currently spotlighting a brand-new spawn
+    if (!this.state.activeSpotlight || this.state.activeSpotlight.unitId === hero.unitId) {
+      this.state.activeSpotlight = {
+        userId: hero.userId,
+        username: hero.username,
+        unitId: hero.unitId,
+        reason: "cam",
+        durationSeconds: 3.5,
+        endsAt: Date.now() + 3500,
+      };
+      this.state.cameraFocusLabel = `Death Cam · ${hero.username} (${cause})`;
+      try {
+        await this.wb.cameraFollow();
+        await this.wb.cameraGoto(hero.x, hero.y, 26, 0.5);
+      } catch {
+        // Non-fatal
+      }
+    }
+  }
+
+  private async detectCauseOfDeath(hero: ViewerHero): Promise<string> {
+    const d = this.state.lastDisaster;
+    if (d && Date.now() - d.at < 20_000) {
+      const dist = Math.hypot(hero.x - d.x, hero.y - d.y);
+      if (dist <= 28) return `Killed by ${d.label}`;
+    }
+
+    try {
+      const snap = await this.wb.callTool<{ fire?: number; terrain?: Record<string, number> }>(
+        "area_snapshot",
+        { x: Math.round(hero.x), y: Math.round(hero.y), radius: 3 },
+        1200,
+      );
+      if ((snap.fire ?? 0) > 0) return "Killed by Fire / Meteor";
+      const terrains = Object.keys(snap.terrain ?? {}).join(" ").toLowerCase();
+      if (terrains.includes("lava")) return "Melted in Lava";
+    } catch {
+      // Ignore
+    }
+
+    try {
+      const near = await this.wb.callTool<{
+        units?: Array<{ name?: string; species?: string; kingdom?: string }>;
+      }>("find_units", { x: hero.x, y: hero.y, radius: 6, sort: "nearest", limit: 4 }, 1200);
+      const killer = near.units?.find(
+        (u) => u.species && (u.species !== hero.species || (u.kingdom && u.kingdom !== hero.kingdom)),
+      );
+      if (killer?.species) {
+        const sp = killer.species.replace(/_/g, " ");
+        return `Slain by ${sp.charAt(0).toUpperCase() + sp.slice(1)}`;
+      }
+    } catch {
+      // Ignore
+    }
+
+    return "Fell in Battle";
+  }
+
+  private async updateGravestonePositions(): Promise<void> {
+    for (const g of this.state.gravestones) {
+      try {
+        const pt = await this.wb.screenPoint(g.x, g.y);
+        g.screen = {
+          nx: pt.screen_width > 0 ? pt.px / pt.screen_width : -1,
+          ny: pt.screen_height > 0 ? pt.py / pt.screen_height : -1,
+          onScreen: pt.on_screen,
+        };
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
   private emitState(): void {
     const living = this.state.getLivingViewers();
     const spotlightId = this.state.activeSpotlight?.unitId ?? null;
@@ -582,6 +677,16 @@ export class LiveDirector {
         isSpotlight: h.unitId === spotlightId,
         nx: h.screen!.nx,
         ny: h.screen!.ny,
+      }));
+
+    const gravestones = this.state.gravestones
+      .filter((g) => g.screen?.onScreen)
+      .map((g) => ({
+        id: g.id,
+        username: g.username,
+        cause: g.cause,
+        nx: g.screen!.nx,
+        ny: g.screen!.ny,
       }));
 
     const leaderboard = [...living]
@@ -613,6 +718,7 @@ export class LiveDirector {
       cameraFocusLabel: this.state.cameraFocusLabel,
       spotlightUnitId: spotlightId,
       nametags,
+      gravestones,
       leaderboard,
       kingdoms,
       poll: this.state.getPollState(),

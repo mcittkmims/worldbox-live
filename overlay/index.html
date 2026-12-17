@@ -775,7 +775,7 @@
       <div class="wb-panel kingdoms-card">
         <div class="panel-head" style="margin-bottom:6px;padding-bottom:6px;">
           <span>SPECIES (!JOIN)</span>
-          <span style="color: var(--stone)">POP</span>
+          <span style="color: var(--stone)">WINS · POP</span>
         </div>
         <div id="kingdom-rows">
           <div class="lb-empty">Loading species...</div>
@@ -1058,16 +1058,16 @@
         kingdomRows.innerHTML = s.kingdoms.slice(0, 4).map((k, i) => {
           const label = formatSpecies(k.species, k.name);
           const color = SPECIES_COLOR[k.species] || "var(--parchment)";
-          const winTag = k.wins > 0 ? `<span style="color:var(--gold);font-size:15px;margin-left:3px;">${k.wins}W</span>` : "";
+          const wins = k.wins || 0;
+          const winColor = wins > 0 ? "var(--gold-hi)" : "var(--stone)";
           return `
             <div class="k-row">
               <div class="k-left">
                 <span class="k-num">${i + 1}</span>
                 <span class="k-name" style="color:${color}">${esc(label)}</span>
-                ${winTag}
                 ${k.atWar ? `<span class="k-war">WAR</span>` : ""}
               </div>
-              <div class="k-pop">${k.population}</div>
+              <div class="k-pop"><span style="color:${winColor};margin-right:6px;">${wins}W</span>${k.population}</div>
             </div>
           `;
         }).join("");

@@ -1,6 +1,7 @@
 import { config } from "./config.js";
 import { loadPersistedStats, recordHallOfFame, savePersistedStats, type PersistedStats } from "./persistence.js";
 import { LiveState, sanitizeUsername } from "./state.js";
+import { paintWorldLive, wipeMapCompletely } from "./world-painter.js";
 import type {
   ChatCommandMessage,
   OverlayAlert,
@@ -987,7 +988,7 @@ export class LiveDirector {
     );
     this.emitState();
 
-    const homelands = await this.drawWorldLive(picked.template);
+    const { homelands } = await paintWorldLive(this.wb, picked.template);
 
     // Re-apply Eternal 4-Species laws & speed
     this.rulesApplied = false;
@@ -1075,29 +1076,9 @@ export class LiveDirector {
       await this.wb.usePower("antimatter_bomb", 160, 128);
       await new Promise((r) => setTimeout(r, 1500));
 
-      // Phase 4: The Great Flood — wipe out 100% of remaining population & sink entire map to deep ocean (4s)
+      // Phase 4: The Great Flood — wipe out 100% of remaining population, lava, fires & sink entire map to clean deep ocean
       this.state.addFeed("disaster", "STAGE 4: The Great Flood — World Wiped Clean!");
-      for (const [ex, ey] of [
-        [64, 64],
-        [192, 64],
-        [64, 192],
-        [192, 192],
-        [128, 128],
-      ]) {
-        await this.wb.usePower("life_eraser", ex, ey, { brush: "circ_70" });
-        await this.wb.usePower("demolish", ex, ey, { brush: "circ_70" });
-      }
-      // Animated ocean sweep from top to bottom so viewers watch the ruins sink cleanly
-      for (const rowY of [224, 160, 96, 32]) {
-        await this.wb.usePower("tile_deep_ocean", 20, rowY, {
-          x2: 236,
-          y2: rowY,
-          brush: "circ_30",
-          spacing: 28,
-          duration: 0.55,
-        });
-      }
-      await new Promise((r) => setTimeout(r, 700));
+      await wipeMapCompletely(this.wb);
     } catch (err) {
       console.warn("[Director] Apocalypse finale warning:", err instanceof Error ? err.message : err);
     }

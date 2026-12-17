@@ -50,6 +50,9 @@ function makeNoise(seed: number) {
  * and sinks it cleanly to deep_ocean in crisp animated bands.
  */
 export async function wipeMapCompletely(wb: WorldBoxClient): Promise<void> {
+  // Wait for any mid-air meteors/bombs from the finale to finish landing
+  await sleep(1200);
+
   const fullGrid = [
     [32, 32], [128, 32], [224, 32],
     [32, 128], [128, 128], [224, 128],
@@ -67,8 +70,30 @@ export async function wipeMapCompletely(wb: WorldBoxClient): Promise<void> {
     await wb.callTool("paint_terrain", { x: 0, y, width: 256, height: bandH, tile: "deep_ocean" });
     await sleep(160);
   }
+
+  // Explicitly kill any remaining living units (e.g., flying Dragons, zombies, boats) so 0 survive!
+  for (let pass = 0; pass < 3; pass++) {
+    try {
+      const found = await wb.callTool<{ matched?: number; units?: Array<{ id: string }> }>(
+        "find_units",
+        { limit: 60 },
+        2000,
+      );
+      const list = found.units ?? [];
+      if (list.length === 0) break;
+      for (const u of list) {
+        await wb.callTool("edit_unit", { unit_id: u.id, kill: true }).catch(() => {});
+      }
+      await sleep(250);
+    } catch {
+      break;
+    }
+  }
+
+  // Final rain + eraser pass so ocean is 100% calm & empty before painting the new world
+  await wb.usePower("rain", 128, 128, { brush: "circ_70" });
   await wb.usePower("life_eraser", 128, 128, { brush: "circ_70" });
-  await sleep(350);
+  await sleep(700);
 }
 
 /**

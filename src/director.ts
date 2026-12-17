@@ -447,6 +447,7 @@ export class LiveDirector {
         this.overviewUntil = 0;
         try {
           await this.wb.callTool("set_map_mode", { mode: "none" });
+          await this.wb.callTool("ui_set", { nameplates: false });
         } catch {
           // Non-fatal
         }
@@ -459,6 +460,7 @@ export class LiveDirector {
           this.overviewUntil = 0;
           try {
             await this.wb.callTool("set_map_mode", { mode: "none" });
+            await this.wb.callTool("ui_set", { nameplates: false });
           } catch {}
         }
         const next = this.state.spotlightQueue.shift()!;
@@ -629,7 +631,8 @@ export class LiveDirector {
     }
 
     await this.wb.cameraFollow();
-    await this.wb.callTool("set_map_mode", { mode: "kingdom", state: 0 });
+    await this.wb.callTool("set_map_mode", { mode: "kingdom", state: 1 });
+    await this.wb.callTool("ui_set", { nameplates: true });
     await this.wb.cameraGoto(cx, cy, zoom, 1.0);
     this.state.cameraFocusLabel = "WORLD MAP · TERRITORY OVERVIEW";
     this.emitState();
@@ -679,10 +682,10 @@ export class LiveDirector {
         const hasKingdom = this.state.kingdoms.some((k) => this.kingdomSpeciesCache.get(k.id) === sp);
         if (count === 0 || !hasKingdom) {
           const lastRevive = this.lastSpeciesReviveAt.get(sp) ?? 0;
-          if (now - lastRevive > 25_000) {
+          if (now - lastRevive > 90_000) {
             this.lastSpeciesReviveAt.set(sp, now);
             const spot = await this.findRevivalSpot();
-            const founders = count === 0 ? 6 : 5;
+            const founders = 10;
             await this.wb.spawnUnit(sp, spot.x, spot.y, founders);
             this.speciesPopulations.set(sp, count + founders);
             const label = SPECIES_LABELS[sp] ?? sp;

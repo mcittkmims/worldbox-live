@@ -55,6 +55,8 @@ export class LiveDirector {
   private mediumBusy = false;
   private pollBusy = false;
   private lastBattleFocusAt = 0;
+  private lastWorldOverviewAt = Date.now();
+  private overviewUntil = 0;
   private batchSupported = true;
   private kingdomSpeciesCache = new Map<string, string>();
   private speciesPopulations = new Map<string, number>();
@@ -432,8 +434,25 @@ export class LiveDirector {
         this.state.activeSpotlight = null;
       }
 
+      // End active World Map Overview cleanly
+      if (this.overviewUntil > 0 && now >= this.overviewUntil) {
+        this.overviewUntil = 0;
+        try {
+          await this.wb.callTool("set_map_mode", { mode: "none" });
+        } catch {
+          // Non-fatal
+        }
+        this.lastBattleFocusAt = 0; // immediately zoom back into action
+      }
+
       // Start next queued spotlight if none active
       if (!this.state.activeSpotlight && this.state.spotlightQueue.length > 0) {
+        if (this.overviewUntil > 0) {
+          this.overviewUntil = 0;
+          try {
+            await this.wb.callTool("set_map_mode", { mode: "none" });
+          } catch {}
+        }
         const next = this.state.spotlightQueue.shift()!;
         const hero = this.state.getViewerByUserId(next.userId);
         if (hero?.alive) {
@@ -453,8 +472,13 @@ export class LiveDirector {
         }
       }
 
-      // If no spotlight active, glide camera to active battle every 12s
-      if (!this.state.activeSpotlight && now - this.lastBattleFocusAt > 12_000) {
+      // Every 50s (when no spotlight is active), zoom out for 6s to show whole-world territory borders
+      if (!this.state.activeSpotlight && this.overviewUntil === 0 && now - this.lastWorldOverviewAt > 50_000) {
+        await this.showWorldOverview(6);
+      }
+
+      // If no spotlight or overview active, glide camera to active battle every 12s
+      if (!this.state.activeSpotlight && this.overviewUntil === 0 && now - this.lastBattleFocusAt > 12_000) {
         this.lastBattleFocusAt = now;
         try {
           const action = await this.wb.findAction();
@@ -563,6 +587,45 @@ export class LiveDirector {
 
     this.emitState();
     return winner;
+  }
+
+  /** Zoom out to show the whole world + kingdom territory borders for `seconds`. */
+  async showWorldOverview(seconds = 6): Promise<{ message: string }> {
+    if (!this.wb.connected && !(await this.wb.ping())) {
+      throw new Error("WorldBox is not connected.");
+    }
+    const now = Date.now();
+    this.lastWorldOverviewAt = now;
+    this.overviewUntil = now + seconds * 1000;
+
+    let cx = 128;
+    let cy = 128;
+    let zoom = 180;
+    try {
+      const cam = await this.wb.callTool<{ zoom_max?: number }>("camera_get");
+      if (cam.zoom_max) zoom = Math.round(cam.zoom_max * 0.85);
+      const summary = await this.wb.worldSummary();
+      const ms = summary.map_size as { width?: number; height?: number } | string | undefined;
+      if (typeof ms === "object" && ms?.width && ms?.height) {
+        cx = Math.round(ms.width / 2);
+        cy = Math.round(ms.height / 2);
+      } else if (typeof ms === "string" && ms.includes("x")) {
+        const [w, h] = ms.split("x").map(Number);
+        if (w && h) {
+          cx = Math.round(w / 2);
+          cy = Math.round(h / 2);
+        }
+      }
+    } catch {
+      // Use defaults
+    }
+
+    await this.wb.cameraFollow();
+    await this.wb.callTool("set_map_mode", { mode: "kingdom", state: 0 });
+    await this.wb.cameraGoto(cx, cy, zoom, 1.0);
+    this.state.cameraFocusLabel = "WORLD MAP · TERRITORY OVERVIEW";
+    this.emitState();
+    return { message: `Showing world territory overview for ${seconds}s` };
   }
 
   /** Helper: resize WorldBox to 1080x1920 vertical and hide in-game HUD. */

@@ -23,6 +23,8 @@ const server = new OverlayServer({
         return { message: "WorldBox HUD restored." };
       case "seed_kingdoms":
         return director.seedKingdoms(12);
+      case "world_overview":
+        return director.showWorldOverview(6);
       case "spawn_burst": {
         const names = ["Alex", "Maya", "Kai", "Luna", "Sam"];
         const replies: string[] = [];

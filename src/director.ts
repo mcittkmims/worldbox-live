@@ -199,7 +199,7 @@ export class LiveDirector {
     await this.wb.editUnit(unitId, {
       name: username,
       favorite: false,
-      add_traits: ["blessed", trait],
+      add_traits: ["blessed", "tough", "fire_proof", trait],
       add_statuses: ["shield"],
       full_health: true,
     });

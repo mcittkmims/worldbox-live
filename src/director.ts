@@ -740,27 +740,36 @@ export class LiveDirector {
       if (rows.length > 0) {
         const numRows = rows.length;
         const numCols = rows[0].length;
-        const unclaimed: Array<{ x: number; y: number }> = [];
+        const unclaimed: Array<{ x: number; y: number; freeNeighbors: number }> = [];
 
         for (let r = 1; r < numRows - 1; r++) {
           for (let c = 1; c < numCols - 1; c++) {
             if (rows[r][c] === ".") {
-              unclaimed.push({
-                x: c * cellSize + Math.floor(cellSize / 2),
-                y: (numRows - 1 - r) * cellSize + Math.floor(cellSize / 2),
-              });
+              let freeNeighbors = 0;
+              for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                  if (rows[r + dr]?.[c + dc] === ".") freeNeighbors++;
+                }
+              }
+              if (freeNeighbors >= 4) {
+                unclaimed.push({
+                  x: c * cellSize + Math.floor(cellSize / 2),
+                  y: (numRows - 1 - r) * cellSize + Math.floor(cellSize / 2),
+                  freeNeighbors,
+                });
+              }
             }
           }
         }
 
-        // Shuffle unclaimed cells and verify the exact tile is dry, non-mountain land
-        const shuffled = unclaimed.sort(() => Math.random() - 0.5).slice(0, 12);
-        for (const cand of shuffled) {
+        // Prefer wide open unclaimed land first so founders aren't immediately killed by neighbors
+        unclaimed.sort((a, b) => b.freeNeighbors - a.freeNeighbors);
+        for (const cand of unclaimed.slice(0, 10)) {
           const dry = await this.findDryTile(cand.x, cand.y);
           if (dry) return dry;
         }
 
-        // No free land left on the entire map — carve a beachhead from the biggest empire!
+        // Not enough open free land — carve a 16-tile beachhead from the biggest empire's outer edge!
         const biggest = [...this.state.kingdoms].sort((a, b) => b.population - a.population)[0];
         if (biggest && grid.legend) {
           const letter = Object.entries(grid.legend).find(([, name]) => name === biggest.name)?.[0];
@@ -780,12 +789,12 @@ export class LiveDirector {
               const capX = biggest.capital_x ?? 64;
               const capY = biggest.capital_y ?? 64;
               empireCells.sort((a, b) => Math.hypot(b.x - capX, b.y - capY) - Math.hypot(a.x - capX, a.y - capY));
-              for (const cand of empireCells.slice(0, 8)) {
+              for (const cand of empireCells.slice(0, 12)) {
                 const dry = await this.findDryTile(cand.x, cand.y);
                 if (!dry) continue;
                 try {
-                  await this.wb.usePower("demolish", dry.x, dry.y, { radius: 7 });
-                  await this.wb.usePower("life_eraser", dry.x, dry.y, { radius: 7 });
+                  await this.wb.usePower("demolish", dry.x, dry.y, { radius: 16 });
+                  await this.wb.usePower("life_eraser", dry.x, dry.y, { radius: 16 });
                 } catch {
                   // Non-fatal
                 }

@@ -575,22 +575,22 @@ export class LiveDirector {
     await this.wb.pause(false);
   }
 
-  /** Enforce 1-kingdom-per-species rules: no rebellions, no border stealing/occupation, 100 pop cap per city. */
+  /** Enforce eternal 4-species rules: allow wars & conquest, prevent splinter rebellions, 100 pop cap per city. */
   async applyEternalWorldRules(): Promise<void> {
     try {
       await this.wb.callTool("set_world_law", { id: "world_law_rebellions", enabled: false });
-      await this.wb.callTool("set_world_law", { id: "world_law_border_stealing", enabled: false });
-      await this.wb.callTool("set_world_law", { id: "world_law_kingdom_expansion", enabled: false });
+      await this.wb.callTool("set_world_law", { id: "world_law_border_stealing", enabled: true });
+      await this.wb.callTool("set_world_law", { id: "world_law_kingdom_expansion", enabled: true });
       await this.wb.callTool("set_world_law", { id: "world_law_civ_limit_population_100", enabled: true });
       await this.wb.callTool("set_world_law", { id: "world_law_diplomacy", enabled: true });
       this.rulesApplied = true;
-      console.log("[Director] Applied Eternal 4-Species world laws (no rebellions, no border stealing, no expansion).");
+      console.log("[Director] Applied Eternal 4-Species world laws (wars & occupation allowed, no rebellions).");
     } catch (err) {
       console.warn("[Director] Could not apply world laws:", err instanceof Error ? err.message : err);
     }
   }
 
-  /** Guarantee at least 1 living member of each of the 4 core species exists at all times. */
+  /** Guarantee each of the 4 core species always has a living kingdom; if conquered/wiped out, spawn founders for a new kingdom. */
   private async ensureAllSpeciesSurvive(): Promise<void> {
     const now = Date.now();
     const spots = await this.findLandQuadrants();
@@ -606,15 +606,17 @@ export class LiveDirector {
         const count = res.matched ?? 0;
         this.speciesPopulations.set(sp, count);
 
-        if (count === 0) {
+        const hasKingdom = this.state.kingdoms.some((k) => this.kingdomSpeciesCache.get(k.id) === sp);
+        if (count === 0 || !hasKingdom) {
           const lastRevive = this.lastSpeciesReviveAt.get(sp) ?? 0;
-          if (now - lastRevive > 15_000) {
+          if (now - lastRevive > 25_000) {
             this.lastSpeciesReviveAt.set(sp, now);
             const spot = spots[i] ?? { x: 64, y: 64 };
-            await this.wb.spawnUnit(sp, spot.x, spot.y, 1);
-            this.speciesPopulations.set(sp, 1);
+            const founders = count === 0 ? 6 : 4;
+            await this.wb.spawnUnit(sp, spot.x, spot.y, founders);
+            this.speciesPopulations.set(sp, count + founders);
             const label = SPECIES_LABELS[sp] ?? sp;
-            this.state.addFeed("world", `${label} wiped out! A lone survivor emerged to rebuild!`);
+            this.state.addFeed("world", `${label} conquered! New founders landed to rebuild!`);
           }
         }
       } catch {

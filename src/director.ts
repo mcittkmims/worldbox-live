@@ -29,6 +29,16 @@ const SPECIES_LABELS: Record<string, string> = {
   orc: "Orcs",
   dwarf: "Dwarves",
 };
+const ERA_GENERATORS: Array<{ template: string; label: string }> = [
+  { template: "continent", label: "Grand Continent" },
+  { template: "donut", label: "Ring World" },
+  { template: "dormant_volcano", label: "Volcano Island" },
+  { template: "islands", label: "Archipelago" },
+  { template: "chaos_pearl", label: "Chaos Pearl" },
+  { template: "anthill", label: "Anthill Maze" },
+  { template: "cheese", label: "Crater World" },
+];
+
 const HERO_TRAITS = ["blessed", "strong", "agile", "tough", "giant", "fast", "regeneration"];
 
 function formatKingdom(raw?: string): string {
@@ -65,6 +75,12 @@ export class LiveDirector {
   private kingdomShieldUntil = new Map<string, number>();
   private attackerCooldownUntil = new Map<string, number>();
   private trackedWars = new Map<string, { attackers: string[]; defenders: string[] }>();
+  private speciesWins = new Map<string, number>();
+  private eraNumber = 1;
+  private eraMapLabel = "Grand Continent";
+  private eraStartedAt = Date.now();
+  private eraHadMultipleSpecies = false;
+  private eraResetting = false;
   private rulesApplied = false;
   private initialScanDone = false;
 
@@ -440,7 +456,7 @@ export class LiveDirector {
         }
         await this.enforceWarRules();
         if (this.initialScanDone) {
-          await this.ensureAllSpeciesSurvive();
+          await this.checkEraVictory();
         } else {
           this.initialScanDone = true;
         }
@@ -612,7 +628,7 @@ export class LiveDirector {
     return winner;
   }
 
-  /** Zoom out to show the whole world + kingdom territory borders for `seconds`. */
+  /** Zoom out to show the whole world with clean kingdom borders (no walking army/unit icons). */
   async showWorldOverview(seconds = 6): Promise<{ message: string }> {
     if (!this.wb.connected && !(await this.wb.ping())) {
       throw new Error("WorldBox is not connected.");
@@ -644,12 +660,20 @@ export class LiveDirector {
     }
 
     await this.wb.cameraFollow();
-    await this.wb.callTool("set_map_mode", { mode: "kingdom", state: 1 });
+    // Hide walking army/boat/king icons so only crisp kingdom territory borders are shown
+    try {
+      await this.wb.callTool("toggle_power", { id: "marks_armies", on: false });
+      await this.wb.callTool("toggle_power", { id: "marks_boats", on: false });
+      await this.wb.callTool("toggle_power", { id: "map_kings_leaders", on: false });
+    } catch {
+      // Non-fatal
+    }
+    await this.wb.callTool("set_map_mode", { mode: "kingdom", state: 0 });
     await this.wb.callTool("ui_set", { nameplates: true });
     await this.wb.cameraGoto(cx, cy, zoom, 1.0);
-    this.state.cameraFocusLabel = "WORLD MAP · TERRITORY OVERVIEW";
+    this.state.cameraFocusLabel = `ERA #${this.eraNumber} · WORLD BORDERS`;
     this.emitState();
-    return { message: `Showing world territory overview for ${seconds}s` };
+    return { message: `Showing world borders overview for ${seconds}s` };
   }
 
   /** Helper: resize WorldBox to 1080x1920 vertical and hide in-game HUD. */
@@ -744,6 +768,152 @@ export class LiveDirector {
     } catch {
       // Non-fatal
     }
+  }
+
+  /** Detect when 1 species has conquered all others; celebrate victory and launch a fresh Era world. */
+  private async checkEraVictory(): Promise<void> {
+    if (this.eraResetting) return;
+    const activeSpecies = new Set<string>();
+    for (const k of this.state.kingdoms) {
+      const sp = this.kingdomSpeciesCache.get(k.id);
+      if (sp && (DEFAULT_SPECIES as readonly string[]).includes(sp)) {
+        activeSpecies.add(sp);
+      }
+    }
+
+    if (activeSpecies.size >= 2) {
+      this.eraHadMultipleSpecies = true;
+      return;
+    }
+
+    // Require the Era to have lasted >= 90s and had at least 2 competing species before declaring conquest
+    const elapsed = Date.now() - this.eraStartedAt;
+    if (this.eraHadMultipleSpecies && activeSpecies.size === 1 && elapsed >= 90_000) {
+      const winnerSp = [...activeSpecies][0];
+      const winnerLabel = SPECIES_LABELS[winnerSp] ?? winnerSp;
+      const newWins = (this.speciesWins.get(winnerSp) ?? 0) + 1;
+      this.speciesWins.set(winnerSp, newWins);
+
+      this.eraResetting = true;
+      this.state.addFeed("king", `ERA #${this.eraNumber} WINNER: ${winnerLabel.toUpperCase()} (${newWins}W)!`);
+      this.hooks.onAlert(
+        this.state.makeAlert(
+          "info",
+          `ERA #${this.eraNumber} WINNER: ${winnerLabel.toUpperCase()}!`,
+          `${winnerLabel} conquered the world! New Era begins in 10 seconds...`,
+          "#f4c542",
+          9500,
+        ),
+      );
+
+      await this.showWorldOverview(10);
+      setTimeout(() => {
+        void this.startNewEra().finally(() => {
+          this.eraResetting = false;
+        });
+      }, 10_000);
+    }
+  }
+
+  /**
+   * Satisfying New Era World Generator:
+   * Rotates through interesting map templates (Continent, Ring World, Volcano, Archipelago, Chaos Pearl, etc.),
+   * sweeps the camera as the fresh world is built, and drops all 4 species in distinct corners with blessing sparkles.
+   */
+  async startNewEra(templateOverride?: string): Promise<{ era: number; template: string; label: string }> {
+    if (!this.wb.connected && !(await this.wb.ping())) {
+      throw new Error("WorldBox is not connected.");
+    }
+
+    const picked = templateOverride
+      ? ERA_GENERATORS.find((g) => g.template === templateOverride) ?? {
+          template: templateOverride,
+          label: templateOverride,
+        }
+      : ERA_GENERATORS[this.eraNumber % ERA_GENERATORS.length];
+
+    this.eraNumber++;
+    this.eraMapLabel = picked.label;
+    this.eraStartedAt = Date.now();
+    this.eraHadMultipleSpecies = false;
+
+    // Reset per-era caches & viewer heroes cleanly so chat can immediately !join 1-4
+    this.kingdomSpeciesCache.clear();
+    this.knownKingdomIds.clear();
+    this.kingdomShieldUntil.clear();
+    this.attackerCooldownUntil.clear();
+    this.trackedWars.clear();
+    this.state.viewers.clear();
+    this.state.respawnCooldowns.clear();
+    this.state.spotlightQueue = [];
+    this.state.activeSpotlight = null;
+    this.state.gravestones = [];
+    this.overviewUntil = 0;
+
+    this.state.cameraFocusLabel = `GENERATING ERA #${this.eraNumber} · ${picked.label.toUpperCase()}`;
+    this.hooks.onAlert(
+      this.state.makeAlert(
+        "info",
+        `ERA #${this.eraNumber}: ${picked.label.toUpperCase()}`,
+        "Forging a brand-new world — get ready to !join 1-4!",
+        "#f4c542",
+        5000,
+      ),
+    );
+    this.emitState();
+
+    // Zoom out so viewers watch the world regenerate cleanly
+    await this.wb.cameraFollow();
+    await this.wb.callTool("set_map_mode", { mode: "none" });
+    await this.wb.callTool("ui_set", { visible: false });
+    await this.wb.callTool("generate_world", { template: picked.template, size: "standard" }, 30_000);
+    await this.wb.callTool("close_windows");
+    await this.wb.callTool("ui_set", { visible: false });
+    await this.wb.callTool("set_speed", { id: "x2" });
+    await this.wb.pause(false);
+
+    // Re-apply Eternal 4-Species laws on the new world
+    this.rulesApplied = false;
+    await this.applyEternalWorldRules();
+
+    // Sweeping zoomed-out reveal of the freshly forged map
+    await this.wb.cameraGoto(128, 128, 210, 0.8);
+    await new Promise((r) => setTimeout(r, 1500));
+
+    // Animated founding sequence: glide to 4 dry buildable quadrants & drop each species with a blessing sparkle
+    const quadrants = await this.findBuildableQuadrants();
+    for (let i = 0; i < DEFAULT_SPECIES.length; i++) {
+      const sp = DEFAULT_SPECIES[i];
+      const spot = quadrants[i];
+      if (!spot) continue;
+      const label = SPECIES_LABELS[sp] ?? sp;
+      this.state.cameraFocusLabel = `FOUNDING · ${label.toUpperCase()}`;
+      this.emitState();
+      await this.wb.cameraGoto(spot.x, spot.y, 44, 0.7);
+      await this.wb.spawnUnit(sp, spot.x, spot.y, 14);
+      try {
+        await this.wb.usePower("blessing", spot.x, spot.y, { radius: 5 });
+      } catch {
+        // Non-fatal
+      }
+      await new Promise((r) => setTimeout(r, 900));
+    }
+
+    // Final pull-out to show all 4 new kingdoms lighting their bonfires
+    this.state.addFeed("world", `Era #${this.eraNumber} (${picked.label}) began! Type !join 1-4!`);
+    await this.showWorldOverview(5);
+    return { era: this.eraNumber, template: picked.template, label: picked.label };
+  }
+
+  /** Find 4 separated dry buildable soil spots across the 4 map quadrants for fresh Era founding. */
+  private async findBuildableQuadrants(): Promise<Array<{ x: number; y: number }>> {
+    const raw = await this.findLandQuadrants();
+    const out: Array<{ x: number; y: number }> = [];
+    for (const pt of raw) {
+      const dry = await this.findDryTile(pt.x, pt.y, true);
+      out.push(dry ?? pt);
+    }
+    return out;
   }
 
   /** Guarantee each of the 4 core species always has a living kingdom; if conquered/wiped out, spawn founders on free land (or carve from biggest empire). */
@@ -1212,6 +1382,7 @@ export class LiveDirector {
         species: sp,
         population: pop,
         warriors,
+        wins: this.speciesWins.get(sp) ?? 0,
         atWar,
       };
     });
@@ -1224,6 +1395,10 @@ export class LiveDirector {
       gravestones,
       leaderboard,
       kingdoms,
+      era: {
+        number: this.eraNumber,
+        mapLabel: this.eraMapLabel,
+      },
       poll: this.state.getPollState(),
       feed: this.state.feed,
       stats: {

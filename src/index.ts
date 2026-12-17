@@ -58,6 +58,8 @@ server = new OverlayServer({
         return { message: "WorldBox HUD restored." };
       case "seed_kingdoms":
         return director.seedKingdoms(12);
+      case "new_era":
+        return director.startNewEra(payload?.template ? String(payload.template) : undefined);
       case "world_overview":
         return director.showWorldOverview(6);
       case "youtube_connect": {

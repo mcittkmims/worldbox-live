@@ -195,8 +195,13 @@ export interface OverlayStateSnapshot {
     species: string;
     population: number;
     warriors: number;
+    wins: number;
     atWar: boolean;
   }>;
+  era: {
+    number: number;
+    mapLabel: string;
+  };
   poll: PollState;
   feed: FeedItem[];
   stats: {

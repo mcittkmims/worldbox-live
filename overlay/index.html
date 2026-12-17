@@ -745,7 +745,8 @@
 
     function renderState(s) {
       liveSq.classList.toggle("offline", !s.connected);
-      liveStatus.textContent = s.connected ? "LIVE · CHAT PLAYS GOD" : "WAITING FOR WORLDBOX";
+      const eraTag = s.era ? `ERA #${s.era.number}` : "LIVE";
+      liveStatus.textContent = s.connected ? `${eraTag} · CHAT PLAYS GOD` : "WAITING FOR WORLDBOX";
       heroCount.textContent = `${s.stats.activeViewers} ALIVE`;
       camLabel.textContent = stripEmoji(s.cameraFocusLabel || "AUTO-CAM").toUpperCase();
 
@@ -773,11 +774,13 @@
         kingdomRows.innerHTML = s.kingdoms.slice(0, 4).map((k, i) => {
           const label = formatSpecies(k.species, k.name);
           const color = SPECIES_COLOR[k.species] || "var(--parchment)";
+          const winTag = k.wins > 0 ? `<span style="color:var(--gold);font-size:15px;margin-left:3px;">${k.wins}W</span>` : "";
           return `
             <div class="k-row">
               <div class="k-left">
                 <span class="k-num">${i + 1}</span>
                 <span class="k-name" style="color:${color}">${esc(label)}</span>
+                ${winTag}
                 ${k.atWar ? `<span class="k-war">WAR</span>` : ""}
               </div>
               <div class="k-pop">${k.population}</div>

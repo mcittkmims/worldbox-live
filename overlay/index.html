@@ -435,7 +435,7 @@
 
     /* WorldBox-style Hero Inspector Card (bottom-right when spotlighting a player) */
     #hero-card {
-      width: 370px;
+      width: 400px;
       padding: 12px 14px;
       display: none;
       flex-shrink: 0;
@@ -445,49 +445,96 @@
       display: block;
     }
 
-    .hc-head {
+    .hc-top {
       display: flex;
-      justify-content: space-between;
+      gap: 12px;
       align-items: center;
-      padding-bottom: 6px;
-      margin-bottom: 8px;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
       border-bottom: 3px solid var(--wood-light);
     }
 
+    .hc-portrait {
+      width: 64px;
+      height: 64px;
+      flex-shrink: 0;
+      background: #1b1612;
+      border: 3px solid var(--ink);
+      box-shadow: inset 3px 3px 0 #0e0b09, inset -2px -2px 0 #3f3328;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hc-portrait svg {
+      width: 52px;
+      height: 52px;
+      shape-rendering: crispEdges;
+      animation: heroBob 0.7s steps(2, end) infinite;
+    }
+
+    @keyframes heroBob {
+      0% { transform: translateY(0); }
+      50% { transform: translateY(-3px); }
+    }
+
+    .hc-identity {
+      flex: 1;
+      min-width: 0;
+    }
+
     .hc-name {
-      font-size: 16px;
+      font-size: 17px;
       font-weight: 700;
       color: var(--gold-hi);
       text-shadow: 2px 2px 0 var(--ink);
       display: flex;
       align-items: center;
       gap: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .hc-sub {
+      margin-top: 3px;
       font-family: "VT323", monospace;
-      font-size: 21px;
+      font-size: 22px;
       color: var(--stone);
       text-transform: uppercase;
+      line-height: 1;
     }
 
     .hc-hp-wrap {
-      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .hc-heart {
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+      shape-rendering: crispEdges;
     }
 
     .hc-hp-bar {
-      width: 100%;
-      height: 14px;
-      background: #14100d;
+      flex: 1;
+      height: 24px;
+      background: #181010;
       border: 3px solid var(--ink);
-      padding: 1px;
+      box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.55);
+      padding: 2px;
       position: relative;
     }
 
     .hc-hp-fill {
       height: 100%;
-      background: var(--green);
-      box-shadow: inset 0 3px 0 var(--green-hi);
+      background: #48b830;
+      box-shadow: inset 0 4px 0 #7fe657, inset 0 -3px 0 #266e16;
     }
 
     .hc-hp-text {
@@ -496,17 +543,20 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 10px;
+      font-family: "Silkscreen", monospace;
+      font-size: 13px;
       font-weight: 700;
-      color: #fff;
-      text-shadow: 1px 1px 0 var(--ink);
+      color: #ffffff;
+      text-shadow:
+        -2px 0 0 var(--ink), 2px 0 0 var(--ink),
+         0 -2px 0 var(--ink), 0 2px 0 var(--ink);
     }
 
     .hc-stats {
       display: grid;
       grid-template-columns: 1fr 1fr 1fr;
       gap: 6px;
-      margin-bottom: 8px;
+      margin-bottom: 10px;
       font-family: "VT323", monospace;
       font-size: 22px;
       text-align: center;
@@ -514,33 +564,67 @@
 
     .hc-stat {
       background: #1a1410;
-      border: 2px solid var(--ink);
+      border: 3px solid var(--ink);
+      box-shadow: inset 2px 2px 0 #2b221b;
       padding: 3px 4px;
     }
 
     .hc-stat b { color: var(--gold-hi); }
 
-    .hc-traits {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
+    .hc-traits-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--stone);
+      letter-spacing: 0.8px;
       margin-bottom: 6px;
     }
 
-    .hc-trait {
+    .hc-traits {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    /* WorldBox-style beveled square trait badge + compact label */
+    .wb-trait-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 7px 3px 4px;
+      background: #1f1914;
+      border: 3px solid var(--ink);
+      box-shadow: inset 2px 2px 0 #3d3126, inset -2px -2px 0 #120e0b;
+    }
+
+    .wb-trait-icon {
+      width: 22px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid var(--ink);
+      box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.28), inset -2px -2px 0 rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
+    }
+
+    .wb-trait-icon svg {
+      width: 14px;
+      height: 14px;
+      shape-rendering: crispEdges;
+    }
+
+    .wb-trait-name {
       font-family: "VT323", monospace;
       font-size: 20px;
-      padding: 1px 7px;
-      background: var(--wood-mid);
-      border: 2px solid var(--ink);
-      box-shadow: inset 1px 1px 0 var(--wood-edge);
+      line-height: 1;
       color: var(--parchment);
       text-transform: capitalize;
     }
 
     .hc-doing {
       font-family: "VT323", monospace;
-      font-size: 21px;
+      font-size: 20px;
       color: var(--stone);
       border-top: 2px solid rgba(86, 69, 54, 0.5);
       padding-top: 5px;
@@ -722,17 +806,26 @@
     <div class="bottom-row">
       <div id="feed" class="feed"></div>
       <div id="hero-card" class="wb-panel-gold">
-        <div class="hc-head">
-          <div id="hc-name" class="hc-name"></div>
-          <div id="hc-sub" class="hc-sub"></div>
+        <div class="hc-top">
+          <div id="hc-portrait" class="hc-portrait"></div>
+          <div class="hc-identity">
+            <div id="hc-name" class="hc-name"></div>
+            <div id="hc-sub" class="hc-sub"></div>
+          </div>
         </div>
         <div class="hc-hp-wrap">
+          <svg class="hc-heart" viewBox="0 0 16 16">
+            <path fill="#14100d" d="M3 2h4v1h2V2h4v1h2v5h-1v2h-2v2h-2v2H6v-2H4v-2H2V8H1V3h2z"/>
+            <path fill="#e03c3c" d="M3 3h4v1h2V3h4v1h1v4h-1v2h-2v2H9v1H7v-1H5v-2H3V8H2V4h1z"/>
+            <path fill="#ff8585" d="M3 4h2v2H3z"/>
+          </svg>
           <div class="hc-hp-bar">
             <div id="hc-hp-fill" class="hc-hp-fill"></div>
             <div id="hc-hp-text" class="hc-hp-text"></div>
           </div>
         </div>
         <div id="hc-stats" class="hc-stats"></div>
+        <div class="hc-traits-label">TRAITS</div>
         <div id="hc-traits" class="hc-traits"></div>
         <div id="hc-doing" class="hc-doing"></div>
       </div>
@@ -764,6 +857,7 @@
     const kingdomRows = document.getElementById("kingdom-rows");
     const feedEl = document.getElementById("feed");
     const heroCard = document.getElementById("hero-card");
+    const hcPortrait = document.getElementById("hc-portrait");
     const hcName = document.getElementById("hc-name");
     const hcSub = document.getElementById("hc-sub");
     const hcHpFill = document.getElementById("hc-hp-fill");
@@ -892,6 +986,83 @@
       }
     }
 
+    function getSpeciesPortraitSvg(species, isKing) {
+      const crown = isKing
+        ? `<path fill="#f4c542" d="M5 1h1v2h1V2h2v1h1V1h1v3H5z"/><path fill="#14100d" d="M4 3h8v1H4z"/>`
+        : "";
+      if (species === "elf") {
+        return `<svg viewBox="0 0 16 16">${crown}
+          <path fill="#f6d57a" d="M5 3h6v2H5zM4 4h1v4H4zm7 0h1v4h-1z"/>
+          <path fill="#f5cfa0" d="M5 5h6v4H5zM3 6h2v1H3zm8 0h2v1h-2z"/>
+          <path fill="#14100d" d="M6 6h1v1H6zm3 0h1v1H9z"/>
+          <path fill="#2e8b57" d="M4 9h8v4H4z"/>
+          <path fill="#59c135" d="M5 9h6v3H5z"/>
+          <path fill="#6b4423" d="M5 13h2v2H5zm4 0h2v2H9z"/>
+        </svg>`;
+      }
+      if (species === "orc") {
+        return `<svg viewBox="0 0 16 16">${crown}
+          <path fill="#4d8a31" d="M4 4h8v5H4z"/>
+          <path fill="#14100d" d="M5 6h2v1H5zm4 0h2v1H9z"/>
+          <path fill="#fff" d="M5 8h1v1H5zm5 0h1v1h-1z"/>
+          <path fill="#8b3a2b" d="M3 9h10v4H3z"/>
+          <path fill="#5c261c" d="M5 9h6v3H5z"/>
+          <path fill="#3a6b24" d="M4 13h3v2H4zm5 0h3v2H9z"/>
+        </svg>`;
+      }
+      if (species === "dwarf") {
+        return `<svg viewBox="0 0 16 16">${crown}
+          <path fill="#c87d32" d="M4 4h8v2H4z"/>
+          <path fill="#f2c49b" d="M5 6h6v2H5z"/>
+          <path fill="#14100d" d="M6 6h1v1H6zm3 0h1v1H9z"/>
+          <path fill="#d48836" d="M4 8h8v3H4zm1 3h6v1H5z"/>
+          <path fill="#4b6b8a" d="M4 11h8v2H4z"/>
+          <path fill="#3b2818" d="M5 13h2v2H5zm4 0h2v2H9z"/>
+        </svg>`;
+      }
+      // human default
+      return `<svg viewBox="0 0 16 16">${crown}
+        <path fill="#5c3a21" d="M5 3h6v2H5z"/>
+        <path fill="#f5cfa0" d="M5 5h6v4H5z"/>
+        <path fill="#14100d" d="M6 6h1v1H6zm3 0h1v1H9z"/>
+        <path fill="#3b6ea5" d="M4 9h8v4H4z"/>
+        <path fill="#639cd9" d="M6 9h4v3H6z"/>
+        <path fill="#3b2818" d="M5 13h2v2H5zm4 0h2v2H9z"/>
+      </svg>`;
+    }
+
+    function getTraitBadge(raw) {
+      const id = String(raw).toLowerCase();
+      let bg = "#4a3f35";
+      let icon = `<path fill="#f4ebd0" d="M7 2h2v4h4v2H9v4H7V8H3V6h4z"/>`;
+
+      if (id.includes("bless") || id.includes("miracle") || id.includes("lucky")) {
+        bg = "#b5811b";
+        icon = `<path fill="#fff3b0" d="M7 1h2v4h4v2H9v4H7V7H3V5h4z"/>`;
+      } else if (id.includes("fast") || id.includes("agile")) {
+        bg = "#2563eb";
+        icon = `<path fill="#bae6fd" d="M8 1h3L8 6h4l-6 9 2-6H4z"/>`;
+      } else if (id.includes("strong") || id.includes("giant") || id.includes("blood") || id.includes("savage")) {
+        bg = "#b91c1c";
+        icon = `<path fill="#fecaca" d="M11 2h3v3l-6 6-2-2 6-6zm-7 7h2v2H4zm-1 2h2v2H3z"/>`;
+      } else if (id.includes("tough") || id.includes("block") || id.includes("deflect") || id.includes("armor")) {
+        bg = "#475569";
+        icon = `<path fill="#e2e8f0" d="M3 2h10v6l-5 6-5-6z"/>`;
+      } else if (id.includes("regen") || id.includes("immortal") || id.includes("heal")) {
+        bg = "#15803d";
+        icon = `<path fill="#bbf7d0" d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4z"/>`;
+      } else if (id.includes("miner") || id.includes("fat") || id.includes("weight")) {
+        bg = "#78350f";
+        icon = `<path fill="#fde68a" d="M3 3h10v3H9v8H7V6H3z"/>`;
+      } else if (id.includes("genius") || id.includes("wise")) {
+        bg = "#6d28d9";
+        icon = `<path fill="#ddd6fe" d="M5 2h6v2h2v4h-2v2H9v3H7v-3H5V8H3V4h2z"/>`;
+      }
+
+      const label = raw.replace(/_/g, " ");
+      return `<span class="wb-trait-badge"><span class="wb-trait-icon" style="background:${bg}"><svg viewBox="0 0 16 16">${icon}</svg></span><span class="wb-trait-name">${esc(label)}</span></span>`;
+    }
+
     function renderState(s) {
       liveSq.classList.toggle("offline", !s.connected);
       const eraTag = s.era ? `ERA #${s.era.number}` : "LIVE";
@@ -946,20 +1117,23 @@
       const hc = s.spotlightCard;
       if (hc) {
         heroCard.classList.add("visible");
+        hcPortrait.innerHTML = getSpeciesPortraitSvg(hc.species, hc.king);
         hcName.innerHTML = `${hc.king ? CROWN_SVG : ""}${esc(hc.username.toUpperCase())}`;
         hcSub.textContent = `${hc.species} · ${hc.kingdom}`;
         const pct = hc.healthMax > 0 ? Math.max(0, Math.min(100, (hc.health / hc.healthMax) * 100)) : 100;
         hcHpFill.style.width = `${pct}%`;
-        hcHpFill.style.background = pct > 55 ? "#59c135" : pct > 25 ? "#f4c542" : "#d93b3b";
-        hcHpText.textContent = `HP ${hc.health}/${hc.healthMax}`;
+        hcHpFill.style.background = pct > 55 ? "#48b830" : pct > 25 ? "#e5a93c" : "#d93b3b";
+        hcHpText.textContent = `${hc.health} / ${hc.healthMax}`;
         hcStats.innerHTML = `
           <div class="hc-stat">LVL <b>${hc.level}</b></div>
           <div class="hc-stat">AGE <b>${hc.age}</b></div>
           <div class="hc-stat">KILLS <b>${hc.kills}</b></div>
         `;
-        const traits = (hc.traits || []).map((t) => `<span class="hc-trait">${esc(t.replace(/_/g, " "))}</span>`).join("");
-        hcTraits.innerHTML = traits || `<span class="hc-trait">No Traits</span>`;
-        hcDoing.textContent = `Action: ${hc.doing || "Exploring"}`;
+        const traits = (hc.traits || []).map((t) => getTraitBadge(t)).join("");
+        hcTraits.innerHTML = traits || `<span class="wb-trait-name" style="color:var(--stone)">None</span>`;
+        const doing = hc.doing && hc.doing !== "???" ? hc.doing : "";
+        hcDoing.style.display = doing ? "block" : "none";
+        hcDoing.textContent = `Task: ${doing}`;
       } else {
         heroCard.classList.remove("visible");
       }

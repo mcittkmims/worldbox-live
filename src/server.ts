@@ -8,8 +8,10 @@ export interface OverlayServerHandlers {
   onChatCommand: (msg: ChatCommandMessage) => Promise<string | null>;
   onAction: (action: string, payload?: Record<string, unknown>) => Promise<unknown>;
   getYouTubeStatus?: () => unknown;
+  getHealthStatus?: () => unknown;
   getTraitIconPng?: (traitId: string) => Promise<Buffer | null>;
   getUnitSpritePng?: (unitId: string) => Promise<Buffer | null>;
+  getTtsWav?: (clipId: string) => Buffer | null;
 }
 
 export class OverlayServer {
@@ -77,6 +79,23 @@ export class OverlayServer {
         return;
       }
 
+      if (req.method === "GET" && url.pathname.startsWith("/api/tts/")) {
+        const clipId = decodeURIComponent(url.pathname.slice("/api/tts/".length));
+        const wav = handlers.getTtsWav?.(clipId) ?? null;
+        if (!wav) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "audio/wav", "Cache-Control": "no-store" });
+        res.end(wav);
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/health") {
+        return this.sendJson(res, 200, { ok: true, health: handlers.getHealthStatus?.() ?? null });
+      }
+
       if (req.method === "GET" && url.pathname === "/api/youtube/status") {
         return this.sendJson(res, 200, { ok: true, status: handlers.getYouTubeStatus?.() ?? null });
       }
@@ -134,6 +153,10 @@ export class OverlayServer {
 
   broadcastYouTubeStatus(status: unknown): void {
     this.broadcast({ type: "youtube_status", data: status });
+  }
+
+  broadcastTts(url: string): void {
+    this.broadcast({ type: "tts", data: { url } });
   }
 
   private broadcast(payload: unknown): void {

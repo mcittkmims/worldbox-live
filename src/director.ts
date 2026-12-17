@@ -1,4 +1,5 @@
 import { config } from "./config.js";
+import { loadPersistedStats, recordHallOfFame, savePersistedStats, type PersistedStats } from "./persistence.js";
 import { LiveState, sanitizeUsername } from "./state.js";
 import type {
   ChatCommandMessage,
@@ -47,6 +48,7 @@ export interface DirectorHooks {
   onState: (snapshot: OverlayStateSnapshot) => void;
   onAlert: (alert: OverlayAlert) => void;
   onChatReply: (username: string, text: string) => void;
+  onSpeak?: (text: string) => void;
 }
 
 export class LiveDirector {
@@ -75,9 +77,10 @@ export class LiveDirector {
   private kingdomShieldUntil = new Map<string, number>();
   private attackerCooldownUntil = new Map<string, number>();
   private trackedWars = new Map<string, { attackers: string[]; defenders: string[] }>();
+  private persisted: PersistedStats;
   private speciesWins = new Map<string, number>();
   private eraNumber = 1;
-  private eraMapLabel = "Grand Continent";
+  private eraMapLabel = "Four Continents";
   private eraStartedAt = Date.now();
   private eraHadMultipleSpecies = false;
   private eraResetting = false;
@@ -88,6 +91,12 @@ export class LiveDirector {
     this.wb = wb;
     this.state = state;
     this.hooks = hooks;
+    this.persisted = loadPersistedStats();
+    this.eraNumber = this.persisted.eraNumber;
+    this.eraMapLabel = this.persisted.eraMapLabel;
+    for (const [sp, wins] of Object.entries(this.persisted.speciesWins)) {
+      this.speciesWins.set(sp, wins);
+    }
   }
 
   async start(): Promise<void> {
@@ -351,6 +360,7 @@ export class LiveDirector {
             }
             if (!wasKing && hero.king) {
               this.state.addFeed("king", `${hero.username} became King of ${hero.kingdom}!`);
+              this.hooks.onSpeak?.(`All hail King ${hero.username}, ruler of ${hero.kingdom}!`);
               this.hooks.onAlert(
                 this.state.makeAlert(
                   "info",
@@ -862,8 +872,11 @@ export class LiveDirector {
         const winnerLabel = SPECIES_LABELS[winnerSp] ?? winnerSp;
         const newWins = (this.speciesWins.get(winnerSp) ?? 0) + 1;
         this.speciesWins.set(winnerSp, newWins);
+        this.persisted.speciesWins[winnerSp] = newWins;
+        savePersistedStats(this.persisted);
 
         this.state.addFeed("king", `ERA #${this.eraNumber} WINNER: ${winnerLabel.toUpperCase()} (${newWins}W)!`);
+        this.hooks.onSpeak?.(`Era ${this.eraNumber} is over! ${winnerLabel} have conquered the world!`);
         this.hooks.onAlert(
           this.state.makeAlert(
             "info",
@@ -918,6 +931,9 @@ export class LiveDirector {
     const endingEra = this.eraNumber;
     this.eraNumber++;
     this.eraMapLabel = picked.label;
+    this.persisted.eraNumber = this.eraNumber;
+    this.persisted.eraMapLabel = picked.label;
+    savePersistedStats(this.persisted);
     this.eraStartedAt = Date.now();
     this.eraHadMultipleSpecies = false;
 
@@ -944,6 +960,7 @@ export class LiveDirector {
 
     // STAGE A: Intense ~18s Multi-Stage Apocalypse wiping out the whole world & population
     this.state.cameraFocusLabel = `APOCALYPSE · ENDING ERA #${endingEra}`;
+    this.hooks.onSpeak?.(`The apocalypse begins! Era ${endingEra} is being wiped from existence!`);
     this.hooks.onAlert(
       this.state.makeAlert(
         "death",
@@ -958,6 +975,7 @@ export class LiveDirector {
 
     // STAGE B: Live-Drawn World Generation right on the same map!
     this.state.cameraFocusLabel = `DRAWING ERA #${this.eraNumber} · ${picked.label.toUpperCase()}`;
+    this.hooks.onSpeak?.(`Era ${this.eraNumber} begins! Drawing ${picked.label}. Type join 1 to 4 to enter!`);
     this.hooks.onAlert(
       this.state.makeAlert(
         "info",
@@ -1580,6 +1598,14 @@ export class LiveDirector {
   private async handleHeroDeath(hero: ViewerHero): Promise<void> {
     const cause = await this.detectCauseOfDeath(hero);
     const deathAlert = this.state.markHeroDead(hero, cause);
+    recordHallOfFame(this.persisted, {
+      username: hero.username,
+      species: hero.species,
+      kills: hero.kills,
+      age: hero.age,
+      era: this.eraNumber,
+      king: hero.king,
+    });
     this.hooks.onAlert(deathAlert);
     this.hooks.onChatReply(hero.username, `@${hero.username} was killed! (${cause})`);
 

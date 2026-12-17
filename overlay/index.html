@@ -1128,6 +1128,95 @@
       }
     }
 
+    // --- Audio Engine: Crisp Retro SFX + Soft Medieval Ambient Pad + Event TTS ---
+    let audioCtx = null;
+    let bgmStarted = false;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
+    function playTone(freq, dur, type = "triangle", gainVal = 0.08, delay = 0) {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    function playAlertSfx(kind) {
+      if (kind === "spawn") {
+        playTone(523.25, 0.14, "triangle", 0.07, 0);
+        playTone(659.25, 0.18, "triangle", 0.07, 0.09);
+        playTone(783.99, 0.24, "triangle", 0.06, 0.18);
+      } else if (kind === "death") {
+        playTone(196.0, 0.22, "sawtooth", 0.06, 0);
+        playTone(146.83, 0.35, "sawtooth", 0.05, 0.16);
+      } else if (kind === "poll_win") {
+        playTone(110.0, 0.35, "sawtooth", 0.08, 0);
+        playTone(82.41, 0.45, "triangle", 0.08, 0.15);
+      } else {
+        playTone(440.0, 0.16, "triangle", 0.06, 0);
+        playTone(554.37, 0.16, "triangle", 0.06, 0.12);
+        playTone(659.25, 0.32, "triangle", 0.07, 0.24);
+      }
+    }
+
+    // Soft copyright-free procedural medieval D-minor ambient harp/pad loop
+    function startAmbientBgm() {
+      if (bgmStarted) return;
+      bgmStarted = true;
+      const chords = [
+        [146.83, 220.0, 293.66, 349.23], // Dm
+        [130.81, 196.0, 261.63, 329.63], // C
+        [116.54, 174.61, 233.08, 293.66], // Bb
+        [110.0, 164.81, 220.0, 277.18], // A
+      ];
+      let step = 0;
+      const playBar = () => {
+        const notes = chords[step % chords.length];
+        step++;
+        notes.forEach((f, i) => playTone(f, 3.6, "sine", 0.018, i * 0.28));
+      };
+      setTimeout(() => {
+        playBar();
+        setInterval(playBar, 4000);
+      }, 1000);
+    }
+
+    const ttsQueue = [];
+    let ttsPlaying = false;
+    function enqueueTts(url) {
+      if (ttsQueue.length >= 4) ttsQueue.shift();
+      ttsQueue.push(url);
+      if (!ttsPlaying) pumpTts();
+    }
+    function pumpTts() {
+      const next = ttsQueue.shift();
+      if (!next) { ttsPlaying = false; return; }
+      ttsPlaying = true;
+      const audio = new Audio(next);
+      audio.volume = 0.85;
+      audio.onended = () => setTimeout(pumpTts, 300);
+      audio.onerror = () => setTimeout(pumpTts, 300);
+      audio.play().catch(() => setTimeout(pumpTts, 300));
+    }
+
+    startAmbientBgm();
+
     function showAlert(a) {
       if (alertQueue.length >= 6) alertQueue.shift();
       alertQueue.push(a);
@@ -1141,6 +1230,7 @@
         return;
       }
       alertShowing = true;
+      playAlertSfx(next.kind);
       const isDeath = next.kind === "death";
       alertBanner.className = isDeath ? "wb-panel-death visible" : "wb-panel-gold visible";
       alertTitle.innerHTML = isDeath
@@ -1163,6 +1253,7 @@
           const msg = JSON.parse(ev.data);
           if (msg.type === "state") renderState(msg.data);
           else if (msg.type === "alert") showAlert(msg.data);
+          else if (msg.type === "tts" && msg.data?.url) enqueueTts(msg.data.url);
         } catch {}
       };
       ws.onclose = () => setTimeout(connect, 1000);

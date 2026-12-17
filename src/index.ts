@@ -4,11 +4,15 @@ import { config } from "./config.js";
 import { LiveDirector } from "./director.js";
 import { OverlayServer } from "./server.js";
 import { LiveState } from "./state.js";
+import { EventTtsService } from "./tts.js";
+import { StreamWatchdog } from "./watchdog.js";
 import { WorldBoxClient } from "./wb-client.js";
 
 const wb = new WorldBoxClient(config.worldboxHost, config.worldboxPort);
 const state = new LiveState();
 const ytReplier = new YouTubeChatReplier();
+const tts = new EventTtsService();
+const watchdog = new StreamWatchdog(wb);
 
 let director: LiveDirector;
 let server: OverlayServer;
@@ -48,6 +52,8 @@ const traitIconCache = new Map<string, Buffer>();
 server = new OverlayServer({
   onChatCommand: (msg) => director.handleChat(msg),
   getYouTubeStatus,
+  getHealthStatus: () => watchdog.getHealth(),
+  getTtsWav: (clipId) => tts.getClip(clipId),
   getTraitIconPng: async (traitId) => {
     const cached = traitIconCache.get(traitId);
     if (cached) return cached;
@@ -116,6 +122,11 @@ director = new LiveDirector(wb, state, {
     server.broadcastChatReply(username, text);
     ytReplier.enqueueReply(text);
   },
+  onSpeak: (text) => {
+    void tts.synthesize(text).then((url) => {
+      if (url) server.broadcastTts(url);
+    });
+  },
 });
 
 async function main() {
@@ -124,6 +135,7 @@ async function main() {
   console.log(`   OBS Overlay (1080×1920): http://localhost:${config.overlayPort}/overlay`);
   console.log(`   Control & Chat Panel:    http://localhost:${config.overlayPort}/mock\n`);
   await director.start();
+  watchdog.start();
 
   if (config.youtubeLiveUrl) {
     console.log(`[YouTubeChat] Auto-connecting to ${config.youtubeLiveUrl}...`);
@@ -139,6 +151,7 @@ process.on("unhandledRejection", (err) => {
 
 process.on("SIGINT", () => {
   console.log("\nShutting down WorldBox Live...");
+  watchdog.stop();
   ytReader.disconnect();
   director.stop();
   server.close();

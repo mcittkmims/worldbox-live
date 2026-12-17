@@ -438,7 +438,7 @@ export class LiveDirector {
 
   /** Medium loop (2.5s): maintain connection, update kingdoms, run camera spotlight / battle director. */
   private async mediumTick(): Promise<void> {
-    if (this.mediumBusy) return;
+    if (this.mediumBusy || this.eraResetting) return;
     this.mediumBusy = true;
     try {
       if (!this.wb.connected) {
@@ -604,7 +604,7 @@ export class LiveDirector {
 
   /** Poll loop (1s): check if active disaster poll finished and execute winner. */
   private async pollTick(): Promise<void> {
-    if (this.pollBusy) return;
+    if (this.pollBusy || this.eraResetting) return;
     if (!this.state.isPollExpired()) return;
     this.pollBusy = true;
     try {
@@ -921,6 +921,17 @@ export class LiveDirector {
     if (!this.wb.connected && !(await this.wb.ping())) {
       throw new Error("WorldBox is not connected.");
     }
+    this.eraResetting = true;
+    try {
+      return await this.runNewEraSequence(templateOverride);
+    } finally {
+      this.eraResetting = false;
+      this.lastBattleFocusAt = Date.now();
+      this.lastWorldOverviewAt = Date.now();
+    }
+  }
+
+  private async runNewEraSequence(templateOverride?: string): Promise<{ era: number; template: string; label: string }> {
 
     const picked = templateOverride
       ? ERA_GENERATORS.find((g) => g.template === templateOverride) ?? {

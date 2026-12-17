@@ -67,6 +67,8 @@ export class LiveDirector {
   private lastBattleFocusAt = 0;
   private lastWorldOverviewAt = Date.now();
   private overviewUntil = 0;
+  private kingdomTourIndex = 0;
+  private trackedTopHeroId: string | null = null;
   private batchSupported = true;
   private kingdomSpeciesCache = new Map<string, string>();
   private speciesPopulations = new Map<string, number>();
@@ -228,6 +230,8 @@ export class LiveDirector {
       kingdom: formatKingdom(detail?.kingdom ?? loc.kingdom),
       king: Boolean(detail?.king),
       doing: detail?.doing ?? "Exploring",
+      traits: detail?.traits ?? [trait],
+      statuses: detail?.statuses ?? [],
     };
 
     this.state.registerHero(hero);
@@ -483,6 +487,22 @@ export class LiveDirector {
         this.lastBattleFocusAt = 0; // immediately zoom back into action
       }
 
+      // Refresh full traits/statuses/doing for whichever hero is currently spotlighted
+      const focusedHeroId = this.state.activeSpotlight?.unitId ?? this.trackedTopHeroId;
+      if (focusedHeroId) {
+        const focusedHero = this.state.getLivingViewers().find((h) => h.unitId === focusedHeroId);
+        if (focusedHero) {
+          try {
+            const full = await this.wb.getUnit(focusedHero.unitId);
+            focusedHero.traits = full.traits ?? focusedHero.traits;
+            focusedHero.statuses = full.statuses ?? focusedHero.statuses;
+            focusedHero.doing = full.doing ?? focusedHero.doing;
+          } catch {
+            // Non-fatal
+          }
+        }
+      }
+
       // Start next queued spotlight if none active
       if (!this.state.activeSpotlight && this.state.spotlightQueue.length > 0) {
         if (this.overviewUntil > 0) {
@@ -497,6 +517,7 @@ export class LiveDirector {
         if (hero?.alive) {
           try {
             await this.wb.cameraFollow(hero.unitId, 28);
+            this.trackedTopHeroId = null;
             this.state.activeSpotlight = {
               ...next,
               endsAt: now + next.durationSeconds * 1000,
@@ -513,28 +534,46 @@ export class LiveDirector {
 
       // Every 50s (when no spotlight is active), zoom out for 6s to show whole-world territory borders
       if (!this.state.activeSpotlight && this.overviewUntil === 0 && now - this.lastWorldOverviewAt > 50_000) {
+        this.trackedTopHeroId = null;
         await this.showWorldOverview(6);
       }
 
-      // If no spotlight or overview active, glide camera to active battle every 12s
-      if (!this.state.activeSpotlight && this.overviewUntil === 0 && now - this.lastBattleFocusAt > 12_000) {
+      // If no spotlight or overview active, smoothly glide to active battles, #1 Hero, or a close-up NPC kingdom tour every 10s
+      if (!this.state.activeSpotlight && this.overviewUntil === 0 && now - this.lastBattleFocusAt > 10_000) {
         this.lastBattleFocusAt = now;
         try {
           const action = await this.wb.findAction();
           const battle = action.battles?.[0];
           if (battle) {
-            await this.wb.cameraFollow(); // stop unit lock
-            await this.wb.cameraGoto(battle.x, battle.y, 38, 0.9);
+            this.trackedTopHeroId = null;
+            await this.wb.cameraFollow();
+            await this.wb.cameraGoto(battle.x, battle.y, 36, 1.4);
             this.state.cameraFocusLabel = battle.near_city
-              ? `⚔️ Battle near ${battle.near_city}`
-              : `⚔️ Active Battle (${battle.deaths} fallen)`;
+              ? `Battle near ${battle.near_city}`
+              : `Active Battle (${battle.deaths} fallen)`;
           } else {
             const topHero = this.state
               .getLivingViewers()
               .sort((a, b) => b.kills - a.kills || b.age - a.age)[0];
             if (topHero) {
-              await this.wb.cameraFollow(topHero.unitId, 32);
-              this.state.cameraFocusLabel = `🏆 Tracking #1 Hero · ${topHero.username}`;
+              this.trackedTopHeroId = topHero.unitId;
+              await this.wb.cameraFollow(topHero.unitId, 30);
+              this.state.cameraFocusLabel = `Tracking #1 Hero · ${topHero.username}`;
+            } else {
+              // No viewer heroes alive: smoothly slide close-up through living kingdoms & NPC towns!
+              this.trackedTopHeroId = null;
+              const tourKingdoms = this.state.kingdoms.filter(
+                (k) => k.capital_x !== undefined && k.capital_y !== undefined,
+              );
+              if (tourKingdoms.length > 0) {
+                const k = tourKingdoms[this.kingdomTourIndex % tourKingdoms.length];
+                this.kingdomTourIndex++;
+                const sp = this.kingdomSpeciesCache.get(k.id);
+                const spLabel = sp ? (SPECIES_LABELS[sp] ?? k.name) : k.name;
+                await this.wb.cameraFollow();
+                await this.wb.cameraGoto(k.capital_x!, k.capital_y!, 34, 2.0);
+                this.state.cameraFocusLabel = `Kingdom Tour · ${spLabel} (${k.population})`;
+              }
             }
           }
         } catch {
@@ -1408,7 +1447,24 @@ export class LiveDirector {
 
   private emitState(): void {
     const living = this.state.getLivingViewers();
-    const spotlightId = this.state.activeSpotlight?.unitId ?? null;
+    const spotlightId = this.state.activeSpotlight?.unitId ?? this.trackedTopHeroId ?? null;
+    const spotlightHero = spotlightId ? living.find((h) => h.unitId === spotlightId) : undefined;
+    const spotlightCard = spotlightHero
+      ? {
+          username: spotlightHero.username,
+          species: spotlightHero.species,
+          kingdom: spotlightHero.kingdom,
+          level: spotlightHero.level,
+          age: spotlightHero.age,
+          kills: spotlightHero.kills,
+          health: spotlightHero.health,
+          healthMax: spotlightHero.healthMax,
+          king: spotlightHero.king,
+          traits: spotlightHero.traits.slice(0, 6),
+          statuses: spotlightHero.statuses.slice(0, 4),
+          doing: spotlightHero.doing || "Exploring",
+        }
+      : null;
 
     const nametags = living
       .filter((h) => h.screen?.onScreen)
@@ -1471,6 +1527,7 @@ export class LiveDirector {
       connected: this.wb.connected,
       cameraFocusLabel: this.state.cameraFocusLabel,
       spotlightUnitId: spotlightId,
+      spotlightCard,
       nametags,
       gravestones,
       leaderboard,

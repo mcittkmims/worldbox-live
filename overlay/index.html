@@ -419,10 +419,134 @@
       z-index: 20;
     }
 
+    .bottom-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 14px;
+    }
+
     .feed {
       display: flex;
       flex-direction: column;
       gap: 5px;
+      flex: 1;
+    }
+
+    /* WorldBox-style Hero Inspector Card (bottom-right when spotlighting a player) */
+    #hero-card {
+      width: 370px;
+      padding: 12px 14px;
+      display: none;
+      flex-shrink: 0;
+    }
+
+    #hero-card.visible {
+      display: block;
+    }
+
+    .hc-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+      border-bottom: 3px solid var(--wood-light);
+    }
+
+    .hc-name {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--gold-hi);
+      text-shadow: 2px 2px 0 var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hc-sub {
+      font-family: "VT323", monospace;
+      font-size: 21px;
+      color: var(--stone);
+      text-transform: uppercase;
+    }
+
+    .hc-hp-wrap {
+      margin-bottom: 8px;
+    }
+
+    .hc-hp-bar {
+      width: 100%;
+      height: 14px;
+      background: #14100d;
+      border: 3px solid var(--ink);
+      padding: 1px;
+      position: relative;
+    }
+
+    .hc-hp-fill {
+      height: 100%;
+      background: var(--green);
+      box-shadow: inset 0 3px 0 var(--green-hi);
+    }
+
+    .hc-hp-text {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+      text-shadow: 1px 1px 0 var(--ink);
+    }
+
+    .hc-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 8px;
+      font-family: "VT323", monospace;
+      font-size: 22px;
+      text-align: center;
+    }
+
+    .hc-stat {
+      background: #1a1410;
+      border: 2px solid var(--ink);
+      padding: 3px 4px;
+    }
+
+    .hc-stat b { color: var(--gold-hi); }
+
+    .hc-traits {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 6px;
+    }
+
+    .hc-trait {
+      font-family: "VT323", monospace;
+      font-size: 20px;
+      padding: 1px 7px;
+      background: var(--wood-mid);
+      border: 2px solid var(--ink);
+      box-shadow: inset 1px 1px 0 var(--wood-edge);
+      color: var(--parchment);
+      text-transform: capitalize;
+    }
+
+    .hc-doing {
+      font-family: "VT323", monospace;
+      font-size: 21px;
+      color: var(--stone);
+      border-top: 2px solid rgba(86, 69, 54, 0.5);
+      padding-top: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .feed-item {
@@ -595,7 +719,24 @@
   </div>
 
   <div class="bottom-dock">
-    <div id="feed" class="feed"></div>
+    <div class="bottom-row">
+      <div id="feed" class="feed"></div>
+      <div id="hero-card" class="wb-panel-gold">
+        <div class="hc-head">
+          <div id="hc-name" class="hc-name"></div>
+          <div id="hc-sub" class="hc-sub"></div>
+        </div>
+        <div class="hc-hp-wrap">
+          <div class="hc-hp-bar">
+            <div id="hc-hp-fill" class="hc-hp-fill"></div>
+            <div id="hc-hp-text" class="hc-hp-text"></div>
+          </div>
+        </div>
+        <div id="hc-stats" class="hc-stats"></div>
+        <div id="hc-traits" class="hc-traits"></div>
+        <div id="hc-doing" class="hc-doing"></div>
+      </div>
+    </div>
 
     <div class="wb-panel poll-card">
       <div class="poll-header">
@@ -622,6 +763,14 @@
     const lbRows = document.getElementById("lb-rows");
     const kingdomRows = document.getElementById("kingdom-rows");
     const feedEl = document.getElementById("feed");
+    const heroCard = document.getElementById("hero-card");
+    const hcName = document.getElementById("hc-name");
+    const hcSub = document.getElementById("hc-sub");
+    const hcHpFill = document.getElementById("hc-hp-fill");
+    const hcHpText = document.getElementById("hc-hp-text");
+    const hcStats = document.getElementById("hc-stats");
+    const hcTraits = document.getElementById("hc-traits");
+    const hcDoing = document.getElementById("hc-doing");
     const pollTimer = document.getElementById("poll-timer");
     const pollGrid = document.getElementById("poll-grid");
     const alertBanner = document.getElementById("alert-banner");
@@ -793,6 +942,27 @@
       feedEl.innerHTML = feed
         .map((f) => `<div class="feed-item ${esc(f.kind)}">${esc(stripEmoji(f.text))}</div>`)
         .join("");
+
+      const hc = s.spotlightCard;
+      if (hc) {
+        heroCard.classList.add("visible");
+        hcName.innerHTML = `${hc.king ? CROWN_SVG : ""}${esc(hc.username.toUpperCase())}`;
+        hcSub.textContent = `${hc.species} · ${hc.kingdom}`;
+        const pct = hc.healthMax > 0 ? Math.max(0, Math.min(100, (hc.health / hc.healthMax) * 100)) : 100;
+        hcHpFill.style.width = `${pct}%`;
+        hcHpFill.style.background = pct > 55 ? "#59c135" : pct > 25 ? "#f4c542" : "#d93b3b";
+        hcHpText.textContent = `HP ${hc.health}/${hc.healthMax}`;
+        hcStats.innerHTML = `
+          <div class="hc-stat">LVL <b>${hc.level}</b></div>
+          <div class="hc-stat">AGE <b>${hc.age}</b></div>
+          <div class="hc-stat">KILLS <b>${hc.kills}</b></div>
+        `;
+        const traits = (hc.traits || []).map((t) => `<span class="hc-trait">${esc(t.replace(/_/g, " "))}</span>`).join("");
+        hcTraits.innerHTML = traits || `<span class="hc-trait">No Traits</span>`;
+        hcDoing.textContent = `Action: ${hc.doing || "Exploring"}`;
+      } else {
+        heroCard.classList.remove("visible");
+      }
 
       if (s.poll) {
         pollTimer.textContent = fmtTime(s.poll.remainingSeconds);

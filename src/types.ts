@@ -94,6 +94,8 @@ export interface ViewerHero {
   kingdom: string;
   king: boolean;
   doing: string;
+  traits: string[];
+  statuses: string[];
   /** Normalized 0..1 screen coords for resolution-independent overlay rendering */
   screen?: {
     nx: number;
@@ -156,10 +158,26 @@ export interface Gravestone {
   };
 }
 
+export interface SpotlightCard {
+  username: string;
+  species: string;
+  kingdom: string;
+  level: number;
+  age: number;
+  kills: number;
+  health: number;
+  healthMax: number;
+  king: boolean;
+  traits: string[];
+  statuses: string[];
+  doing: string;
+}
+
 export interface OverlayStateSnapshot {
   connected: boolean;
   cameraFocusLabel: string;
   spotlightUnitId: string | null;
+  spotlightCard: SpotlightCard | null;
   nametags: Array<{
     unitId: string;
     username: string;

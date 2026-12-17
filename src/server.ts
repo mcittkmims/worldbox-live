@@ -8,6 +8,8 @@ export interface OverlayServerHandlers {
   onChatCommand: (msg: ChatCommandMessage) => Promise<string | null>;
   onAction: (action: string, payload?: Record<string, unknown>) => Promise<unknown>;
   getYouTubeStatus?: () => unknown;
+  getTraitIconPng?: (traitId: string) => Promise<Buffer | null>;
+  getUnitSpritePng?: (unitId: string) => Promise<Buffer | null>;
 }
 
 export class OverlayServer {
@@ -47,6 +49,32 @@ export class OverlayServer {
             error: err instanceof Error ? err.message : "Bad request",
           });
         }
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/api/icon/trait/")) {
+        const traitId = decodeURIComponent(url.pathname.slice("/api/icon/trait/".length));
+        const png = await handlers.getTraitIconPng?.(traitId).catch(() => null);
+        if (!png) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" });
+        res.end(png);
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/api/icon/unit/")) {
+        const unitId = decodeURIComponent(url.pathname.slice("/api/icon/unit/".length));
+        const png = await handlers.getUnitSpritePng?.(unitId).catch(() => null);
+        if (!png) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-store" });
+        res.end(png);
+        return;
       }
 
       if (req.method === "GET" && url.pathname === "/api/youtube/status") {

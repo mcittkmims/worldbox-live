@@ -43,9 +43,25 @@ function getYouTubeStatus() {
   };
 }
 
+const traitIconCache = new Map<string, Buffer>();
+
 server = new OverlayServer({
   onChatCommand: (msg) => director.handleChat(msg),
   getYouTubeStatus,
+  getTraitIconPng: async (traitId) => {
+    const cached = traitIconCache.get(traitId);
+    if (cached) return cached;
+    const res = await wb.callTool<{ png_base64?: string }>("get_trait_icon", { id: traitId }, 2500);
+    if (!res.png_base64) return null;
+    const buf = Buffer.from(res.png_base64, "base64");
+    traitIconCache.set(traitId, buf);
+    return buf;
+  },
+  getUnitSpritePng: async (unitId) => {
+    const res = await wb.callTool<{ png_base64?: string }>("get_unit_sprite", { unit_id: unitId }, 2500);
+    if (!res.png_base64) return null;
+    return Buffer.from(res.png_base64, "base64");
+  },
   onAction: async (action, payload) => {
     switch (action) {
       case "trigger_poll":

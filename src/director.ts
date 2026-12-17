@@ -959,13 +959,16 @@ export class LiveDirector {
       this.state.cameraFocusLabel = `FOUNDING · ${label.toUpperCase()}`;
       this.emitState();
       await this.wb.cameraGoto(spot.x, spot.y, 44, 0.7);
-      await this.wb.spawnUnit(sp, spot.x, spot.y, 14);
+      // Drop 2 founders first so they light ONE single bonfire, then add 10 citizens right on that town
+      await this.wb.spawnUnit(sp, spot.x, spot.y, 2);
+      await new Promise((r) => setTimeout(r, 1500));
+      await this.wb.spawnUnit(sp, spot.x, spot.y, 10);
       try {
         await this.wb.usePower("blessing", spot.x, spot.y, { radius: 5 });
       } catch {
         // Non-fatal
       }
-      await new Promise((r) => setTimeout(r, 900));
+      await new Promise((r) => setTimeout(r, 600));
     }
 
     // Final pull-out to show all 4 new kingdoms lighting their bonfires
@@ -1281,8 +1284,20 @@ export class LiveDirector {
   private async detectSpeciesAt(x: number, y: number): Promise<string | undefined> {
     try {
       const res = await this.wb.callTool<{
+        by_species?: Record<string, number>;
         units?: Array<{ species?: string }>;
-      }>("find_units", { x, y, radius: 14, sort: "nearest", limit: 6 }, 1200);
+      }>("find_units", { x, y, radius: 14, sort: "nearest", limit: 15 }, 1200);
+      if (res.by_species) {
+        let best: string | undefined;
+        let bestCount = 0;
+        for (const [sp, count] of Object.entries(res.by_species)) {
+          if (PLAYABLE_SPECIES[sp] && count > bestCount) {
+            best = sp;
+            bestCount = count;
+          }
+        }
+        if (best) return best;
+      }
       for (const u of res.units ?? []) {
         if (u.species && PLAYABLE_SPECIES[u.species]) return u.species;
       }
@@ -1451,6 +1466,7 @@ export class LiveDirector {
     const spotlightHero = spotlightId ? living.find((h) => h.unitId === spotlightId) : undefined;
     const spotlightCard = spotlightHero
       ? {
+          unitId: spotlightHero.unitId,
           username: spotlightHero.username,
           species: spotlightHero.species,
           kingdom: spotlightHero.kingdom,

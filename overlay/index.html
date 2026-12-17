@@ -468,9 +468,11 @@
       overflow: hidden;
     }
 
-    .hc-portrait svg {
+    .hc-portrait img, .hc-portrait svg {
       width: 52px;
       height: 52px;
+      object-fit: contain;
+      image-rendering: pixelated;
       shape-rendering: crispEdges;
       animation: heroBob 0.7s steps(2, end) infinite;
     }
@@ -606,6 +608,14 @@
       border: 2px solid var(--ink);
       box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.28), inset -2px -2px 0 rgba(0, 0, 0, 0.35);
       flex-shrink: 0;
+    }
+
+    .wb-trait-icon img {
+      width: 24px;
+      height: 24px;
+      object-fit: contain;
+      image-rendering: pixelated;
+      display: block;
     }
 
     .wb-trait-icon svg {
@@ -1032,36 +1042,13 @@
     }
 
     function getTraitBadge(raw) {
-      const id = String(raw).toLowerCase();
-      let bg = "#4a3f35";
-      let icon = `<path fill="#f4ebd0" d="M7 2h2v4h4v2H9v4H7V8H3V6h4z"/>`;
-
-      if (id.includes("bless") || id.includes("miracle") || id.includes("lucky")) {
-        bg = "#b5811b";
-        icon = `<path fill="#fff3b0" d="M7 1h2v4h4v2H9v4H7V7H3V5h4z"/>`;
-      } else if (id.includes("fast") || id.includes("agile")) {
-        bg = "#2563eb";
-        icon = `<path fill="#bae6fd" d="M8 1h3L8 6h4l-6 9 2-6H4z"/>`;
-      } else if (id.includes("strong") || id.includes("giant") || id.includes("blood") || id.includes("savage")) {
-        bg = "#b91c1c";
-        icon = `<path fill="#fecaca" d="M11 2h3v3l-6 6-2-2 6-6zm-7 7h2v2H4zm-1 2h2v2H3z"/>`;
-      } else if (id.includes("tough") || id.includes("block") || id.includes("deflect") || id.includes("armor")) {
-        bg = "#475569";
-        icon = `<path fill="#e2e8f0" d="M3 2h10v6l-5 6-5-6z"/>`;
-      } else if (id.includes("regen") || id.includes("immortal") || id.includes("heal")) {
-        bg = "#15803d";
-        icon = `<path fill="#bbf7d0" d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4z"/>`;
-      } else if (id.includes("miner") || id.includes("fat") || id.includes("weight")) {
-        bg = "#78350f";
-        icon = `<path fill="#fde68a" d="M3 3h10v3H9v8H7V6H3z"/>`;
-      } else if (id.includes("genius") || id.includes("wise")) {
-        bg = "#6d28d9";
-        icon = `<path fill="#ddd6fe" d="M5 2h6v2h2v4h-2v2H9v3H7v-3H5V8H3V4h2z"/>`;
-      }
-
       const label = raw.replace(/_/g, " ");
-      return `<span class="wb-trait-badge"><span class="wb-trait-icon" style="background:${bg}"><svg viewBox="0 0 16 16">${icon}</svg></span><span class="wb-trait-name">${esc(label)}</span></span>`;
+      const iconUrl = `/api/icon/trait/${encodeURIComponent(raw)}`;
+      return `<span class="wb-trait-badge"><span class="wb-trait-icon" style="background:#261f19;border:none;box-shadow:none;width:24px;height:24px;"><img src="${iconUrl}" alt="${esc(label)}" onerror="this.style.display='none'" /></span><span class="wb-trait-name">${esc(label)}</span></span>`;
     }
+
+    let lastCardUnitId = null;
+    let lastCardTraitsKey = "";
 
     function renderState(s) {
       liveSq.classList.toggle("offline", !s.connected);
@@ -1117,7 +1104,11 @@
       const hc = s.spotlightCard;
       if (hc) {
         heroCard.classList.add("visible");
-        hcPortrait.innerHTML = getSpeciesPortraitSvg(hc.species, hc.king);
+        if (hc.unitId !== lastCardUnitId) {
+          lastCardUnitId = hc.unitId;
+          const spriteUrl = `/api/icon/unit/${encodeURIComponent(hc.unitId)}?t=${Date.now()}`;
+          hcPortrait.innerHTML = `<img src="${spriteUrl}" alt="${esc(hc.username)}" onerror="this.parentElement.innerHTML=getSpeciesPortraitSvg('${esc(hc.species)}', ${Boolean(hc.king)})" />`;
+        }
         hcName.innerHTML = `${hc.king ? CROWN_SVG : ""}${esc(hc.username.toUpperCase())}`;
         hcSub.textContent = `${hc.species} · ${hc.kingdom}`;
         const pct = hc.healthMax > 0 ? Math.max(0, Math.min(100, (hc.health / hc.healthMax) * 100)) : 100;
@@ -1129,13 +1120,19 @@
           <div class="hc-stat">AGE <b>${hc.age}</b></div>
           <div class="hc-stat">KILLS <b>${hc.kills}</b></div>
         `;
-        const traits = (hc.traits || []).map((t) => getTraitBadge(t)).join("");
-        hcTraits.innerHTML = traits || `<span class="wb-trait-name" style="color:var(--stone)">None</span>`;
+        const traitsKey = (hc.traits || []).join(",");
+        if (traitsKey !== lastCardTraitsKey) {
+          lastCardTraitsKey = traitsKey;
+          const traits = (hc.traits || []).map((t) => getTraitBadge(t)).join("");
+          hcTraits.innerHTML = traits || `<span class="wb-trait-name" style="color:var(--stone)">None</span>`;
+        }
         const doing = hc.doing && hc.doing !== "???" ? hc.doing : "";
         hcDoing.style.display = doing ? "block" : "none";
         hcDoing.textContent = `Task: ${doing}`;
       } else {
         heroCard.classList.remove("visible");
+        lastCardUnitId = null;
+        lastCardTraitsKey = "";
       }
 
       if (s.poll) {

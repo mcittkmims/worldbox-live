@@ -159,6 +159,7 @@ export interface Gravestone {
 }
 
 export interface SpotlightCard {
+  unitId: string;
   username: string;
   species: string;
   kingdom: string;

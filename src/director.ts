@@ -36,7 +36,7 @@ const ERA_GENERATORS: Array<{ template: string; label: string }> = [
   { template: "grand_pangaea", label: "Grand Pangaea" },
 ];
 
-const HERO_TRAITS = ["blessed", "strong", "agile", "tough", "giant", "fast", "regeneration"];
+const HERO_TRAITS = ["strong", "agile", "tough", "giant", "fast", "regeneration", "veteran"];
 
 function formatKingdom(raw?: string): string {
   if (!raw || raw.startsWith("nomads_")) return "Wilderness";
@@ -199,7 +199,8 @@ export class LiveDirector {
     await this.wb.editUnit(unitId, {
       name: username,
       favorite: false,
-      add_traits: [trait],
+      add_traits: ["blessed", trait],
+      add_statuses: ["shield"],
       full_health: true,
     });
 
@@ -992,6 +993,7 @@ export class LiveDirector {
       await this.wb.spawnUnit(sp, spot.x, spot.y, 10);
       try {
         await this.wb.usePower("blessing", spot.x, spot.y, { radius: 8 });
+        await this.wb.usePower("shield", spot.x, spot.y, { radius: 8 });
       } catch {
         // Non-fatal
       }

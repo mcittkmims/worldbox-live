@@ -66,6 +66,7 @@ export class LiveDirector {
   private pollBusy = false;
   private lastBattleFocusAt = 0;
   private lastWorldOverviewAt = Date.now();
+  private lastWindowCheckAt = 0;
   private overviewUntil = 0;
   private kingdomTourIndex = 0;
   private trackedTopHeroId: string | null = null;
@@ -442,6 +443,12 @@ export class LiveDirector {
         await this.applyEternalWorldRules();
       }
 
+      // Periodically ensure WorldBox stays in 9:16 vertical windowed mode (never stuck in landscape fullscreen)
+      if (Date.now() - this.lastWindowCheckAt > 30_000) {
+        this.lastWindowCheckAt = Date.now();
+        await this.ensureVerticalWindow();
+      }
+
       try {
         this.state.kingdoms = await this.wb.listKingdoms();
         const nowTs = Date.now();
@@ -713,6 +720,20 @@ export class LiveDirector {
     this.state.cameraFocusLabel = `ERA #${this.eraNumber} · WORLD BORDERS`;
     this.emitState();
     return { message: `Showing world borders overview for ${seconds}s` };
+  }
+
+  /** Auto-heal: if WorldBox is ever in fullscreen or landscape, force 9:16 vertical windowed mode & hide HUD. */
+  private async ensureVerticalWindow(): Promise<void> {
+    try {
+      const win = await this.wb.callTool<{ width?: number; height?: number; fullscreen?: boolean }>("get_window");
+      if (win.fullscreen || ((win.width ?? 0) > (win.height ?? 0))) {
+        console.log("[Director] WorldBox was not vertical; enforcing 9:16 vertical windowed mode...");
+        await this.wb.setWindow("vertical");
+        await this.wb.uiSet(false);
+      }
+    } catch {
+      // Non-fatal
+    }
   }
 
   /** Helper: resize WorldBox to 1080x1920 vertical and hide in-game HUD. */

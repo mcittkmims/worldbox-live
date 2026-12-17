@@ -1039,60 +1039,82 @@ export class LiveDirector {
   }
 
   /**
-   * Intense ~18s multi-stage world-ending apocalypse:
-   * 1) Sky Falls (lava clouds + earthquakes + meteor barrage)
-   * 2) Lava & Napalm Inferno sweeping the continent
-   * 3) Tsar Bomba + Antimatter obliteration
-   * 4) The Great Flood: erase every last survivor & sink the ruins into clean deep ocean
+   * 4 rotating, dramatic ~18s multi-stage world-ending apocalypses:
+   *   1) Lava & Meteor Armageddon
+   *   2) Nuclear & Antimatter Obliteration
+   *   3) Dragon Swarm & Hellfire
+   *   4) Tornado & Crab Bomb Cataclysm
+   * Every finale ends with Stage 4 (The Great Flood) wiping 100% of population & ruins to clean ocean.
    */
   private async runApocalypseFinale(): Promise<void> {
+    const finales = ["lava_armageddon", "nuclear_obliteration", "dragon_hellfire", "tornado_cataclysm"] as const;
+    const chosen = finales[this.eraNumber % finales.length];
     try {
       await this.wb.callTool("set_speed", { id: "x2" });
       await this.wb.pause(false);
 
-      // Phase 1: The Sky Falls (4s) — lightning + earthquakes + meteor barrage (no lingering sky clouds!)
-      this.state.addFeed("disaster", "STAGE 1: Lightning, Earthquakes & Meteor Barrage!");
-      await this.wb.usePower("lightning", 64, 175, { x2: 192, y2: 175, spacing: 24, duration: 0.7 });
-      await this.wb.usePower("earthquake", 88, 128);
-      await this.wb.usePower("earthquake", 168, 128);
-      for (const [mx, my] of [
-        [72, 184],
-        [184, 184],
-        [72, 72],
-        [184, 72],
-        [128, 160],
-        [128, 96],
-        [128, 128],
-      ]) {
-        await this.wb.usePower("meteorite", mx, my);
-        await new Promise((r) => setTimeout(r, 350));
+      if (chosen === "lava_armageddon") {
+        this.state.addFeed("disaster", "APOCALYPSE: Lava & Meteor Armageddon!");
+        await this.wb.usePower("lightning", 64, 175, { x2: 192, y2: 175, spacing: 24, duration: 0.7 });
+        await this.wb.usePower("earthquake", 88, 128);
+        await this.wb.usePower("earthquake", 168, 128);
+        for (const [mx, my] of [[72, 184], [184, 184], [72, 72], [184, 72], [128, 160], [128, 96], [128, 128]]) {
+          await this.wb.usePower("meteorite", mx, my);
+          await new Promise((r) => setTimeout(r, 340));
+        }
+        await this.wb.usePower("lava", 40, 40, { x2: 216, y2: 216, brush: "circ_15", duration: 1.8 });
+        await this.wb.usePower("lava", 216, 40, { x2: 40, y2: 216, brush: "circ_15", duration: 1.6 });
+        for (const [bx, by] of [[72, 184], [184, 184], [72, 72], [184, 72]]) {
+          await this.wb.usePower("czar_bomba", bx, by);
+          await new Promise((r) => setTimeout(r, 500));
+        }
+        await new Promise((r) => setTimeout(r, 1400));
+      } else if (chosen === "nuclear_obliteration") {
+        this.state.addFeed("disaster", "APOCALYPSE: Nuclear & Antimatter Obliteration!");
+        await this.wb.usePower("napalm_bomb", 56, 184, { x2: 200, y2: 184, spacing: 28, duration: 1.0 });
+        await this.wb.usePower("napalm_bomb", 56, 72, { x2: 200, y2: 72, spacing: 28, duration: 1.0 });
+        for (const [bx, by] of [[72, 184], [184, 184], [184, 72], [72, 72], [128, 128]]) {
+          await this.wb.usePower("czar_bomba", bx, by);
+          await new Promise((r) => setTimeout(r, 550));
+        }
+        for (const [ax, ay] of [[92, 164], [164, 164], [92, 92], [164, 92]]) {
+          await this.wb.usePower("antimatter_bomb", ax, ay);
+          await new Promise((r) => setTimeout(r, 450));
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+      } else if (chosen === "dragon_hellfire") {
+        this.state.addFeed("disaster", "APOCALYPSE: Dragon Swarm & Hellfire!");
+        for (const [dx, dy] of [[72, 184], [184, 184], [72, 72], [184, 72]]) {
+          await this.wb.spawnUnit("dragon", dx, dy, 2);
+          await new Promise((r) => setTimeout(r, 350));
+        }
+        await this.wb.usePower("earthquake", 128, 180);
+        await this.wb.usePower("earthquake", 128, 76);
+        await new Promise((r) => setTimeout(r, 2500));
+        for (const [cx, cy] of [[80, 176], [176, 176], [80, 80], [176, 80], [128, 128]]) {
+          await this.wb.usePower("crab_bomb", cx, cy);
+          await new Promise((r) => setTimeout(r, 400));
+        }
+        await this.wb.usePower("antimatter_bomb", 128, 128);
+        await new Promise((r) => setTimeout(r, 1800));
+      } else {
+        this.state.addFeed("disaster", "APOCALYPSE: Tornado & Crab Bomb Cataclysm!");
+        for (const [tx, ty] of [[80, 176], [176, 176], [80, 80], [176, 80]]) {
+          await this.wb.usePower("tornado", tx, ty);
+          await new Promise((r) => setTimeout(r, 350));
+        }
+        await this.wb.usePower("lightning", 48, 128, { x2: 208, y2: 128, spacing: 20, duration: 1.2 });
+        for (const [mx, my] of [[72, 184], [184, 184], [72, 72], [184, 72], [128, 128]]) {
+          await this.wb.usePower("crab_bomb", mx, my);
+          await this.wb.usePower("meteorite", mx, my);
+          await new Promise((r) => setTimeout(r, 420));
+        }
+        await this.wb.usePower("czar_bomba", 128, 128);
+        await new Promise((r) => setTimeout(r, 1800));
       }
 
-      // Phase 2: Rising Lava & Napalm Inferno (4.5s)
-      this.state.addFeed("disaster", "STAGE 2: Rising Lava & Napalm Inferno!");
-      await this.wb.usePower("lava", 40, 40, { x2: 216, y2: 216, brush: "circ_15", duration: 1.8 });
-      await this.wb.usePower("lava", 216, 40, { x2: 40, y2: 216, brush: "circ_15", duration: 1.6 });
-      await this.wb.usePower("napalm_bomb", 56, 128, { x2: 200, y2: 128, spacing: 28, duration: 1.0 });
-
-      // Phase 3: Nuclear & Antimatter Obliteration (5.5s)
-      this.state.addFeed("disaster", "STAGE 3: Tsar Bomba & Antimatter Obliteration!");
-      for (const [bx, by] of [
-        [72, 184],
-        [184, 184],
-        [72, 72],
-        [184, 72],
-        [128, 128],
-      ]) {
-        await this.wb.usePower("czar_bomba", bx, by);
-        await new Promise((r) => setTimeout(r, 600));
-      }
-      await this.wb.usePower("antimatter_bomb", 96, 128);
-      await new Promise((r) => setTimeout(r, 450));
-      await this.wb.usePower("antimatter_bomb", 160, 128);
-      await new Promise((r) => setTimeout(r, 1500));
-
-      // Phase 4: The Great Flood — wipe out 100% of remaining population, lava, fires & sink entire map to clean deep ocean
-      this.state.addFeed("disaster", "STAGE 4: The Great Flood — World Wiped Clean!");
+      // Final Stage: The Great Flood — wipe out 100% of remaining population, fires, tornadoes & sink map to deep ocean
+      this.state.addFeed("disaster", "THE GREAT FLOOD: World Wiped Clean!");
       await wipeMapCompletely(this.wb);
     } catch (err) {
       console.warn("[Director] Apocalypse finale warning:", err instanceof Error ? err.message : err);

@@ -96,6 +96,7 @@ export interface ViewerHero {
   doing: string;
   traits: string[];
   statuses: string[];
+  equipment?: Array<{ item: string; name: string }>;
   /** Normalized 0..1 screen coords for resolution-independent overlay rendering */
   screen?: {
     nx: number;
@@ -171,6 +172,7 @@ export interface SpotlightCard {
   king: boolean;
   traits: string[];
   statuses: string[];
+  equipment?: Array<{ item: string; name: string }>;
   doing: string;
 }
 

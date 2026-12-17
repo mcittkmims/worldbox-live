@@ -73,6 +73,8 @@ export class LiveDirector {
   private lastWindowCheckAt = 0;
   private overviewUntil = 0;
   private kingdomTourIndex = 0;
+  private heroTourIndex = 0;
+  private lastHeroRotateAt = 0;
   private trackedTopHeroId: string | null = null;
   private batchSupported = true;
   private kingdomSpeciesCache = new Map<string, string>();
@@ -201,6 +203,8 @@ export class LiveDirector {
 
     const loc = await this.pickSpawnLocation(targetKingdom);
     const species = requestedSpecies ?? loc.species ?? DEFAULT_SPECIES[Math.floor(Math.random() * DEFAULT_SPECIES.length)];
+    // Fire TTS early in parallel with WorldBox spawn RPCs so voice arrives right on beat
+    this.hooks.onSpeak?.(`${username} joined as a ${species}!`);
     const spawned = await this.wb.spawnUnit(species, loc.x, loc.y, 1);
     const unitId = spawned.unit_ids?.[0];
     if (!unitId) {
@@ -213,7 +217,7 @@ export class LiveDirector {
     await this.wb.editUnit(unitId, {
       name: username,
       favorite: false,
-      add_traits: ["blessed", "tough", "fire_proof", trait],
+      add_traits: ["immortal", "immune", "blessed", "tough", "fire_proof", trait],
       full_health: true,
     });
 
@@ -365,7 +369,7 @@ export class LiveDirector {
             }
             if (!wasKing && hero.king) {
               this.state.addFeed("king", `${hero.username} became King of ${hero.kingdom}!`);
-              this.hooks.onSpeak?.(`All hail King ${hero.username}, ruler of ${hero.kingdom}!`);
+              this.hooks.onSpeak?.(`All hail King ${hero.username}!`);
               this.hooks.onAlert(
                 this.state.makeAlert(
                   "info",
@@ -571,13 +575,23 @@ export class LiveDirector {
               ? `Battle near ${battle.near_city}`
               : `Active Battle (${battle.deaths} fallen)`;
           } else {
-            const topHero = this.state
+            const living = this.state
               .getLivingViewers()
-              .sort((a, b) => b.kills - a.kills || b.age - a.age)[0];
-            if (topHero) {
-              this.trackedTopHeroId = topHero.unitId;
-              await this.wb.cameraFollow(topHero.unitId, 30);
-              this.state.cameraFocusLabel = `Tracking #1 Hero · ${topHero.username}`;
+              .sort((a, b) => b.kills - a.kills || b.age - a.age);
+            if (living.length > 0) {
+              const currentStillAlive = living.some((h) => h.unitId === this.trackedTopHeroId);
+              if (!currentStillAlive || now - this.lastHeroRotateAt >= 18_000) {
+                const idx = this.heroTourIndex % living.length;
+                const hero = living[idx];
+                this.heroTourIndex++;
+                this.lastHeroRotateAt = now;
+                this.trackedTopHeroId = hero.unitId;
+                await this.wb.cameraFollow(hero.unitId, 30);
+                this.state.cameraFocusLabel =
+                  idx === 0
+                    ? `Tracking #1 Hero · ${hero.username}`
+                    : `Following Hero · ${hero.username}`;
+              }
             } else {
               // No viewer heroes alive: smoothly slide close-up through living kingdoms & NPC towns!
               this.trackedTopHeroId = null;
@@ -597,6 +611,24 @@ export class LiveDirector {
           }
         } catch {
           // Non-fatal
+        }
+      }
+
+      // Fetch live equipment for the single currently-spotlighted hero (1 lightweight call every 2.5s)
+      const focusedId = this.state.activeSpotlight?.unitId ?? this.trackedTopHeroId;
+      if (focusedId) {
+        const focusedHero = this.state.getLivingViewers().find((h) => h.unitId === focusedId);
+        if (focusedHero) {
+          try {
+            const eqRes = await this.wb.callTool<{ equipment?: Array<{ item: string; name: string }> }>(
+              "edit_items",
+              { unit_id: focusedHero.unitId },
+              1200,
+            );
+            focusedHero.equipment = (eqRes.equipment ?? []).slice(0, 6);
+          } catch {
+            // Non-fatal
+          }
         }
       }
 
@@ -636,6 +668,11 @@ export class LiveDirector {
         5000,
       ),
     );
+    this.hooks.onSpeak?.(
+      winner.votes > 0
+        ? `Chat voted for ${winner.label}!`
+        : `Disaster incoming! ${winner.label}!`,
+    );
 
     if (this.wb.connected) {
       try {
@@ -674,7 +711,8 @@ export class LiveDirector {
             await this.wb.spawnUnit("dragon", target.x, target.y, 1);
             break;
           case "zombie_plague":
-            await this.wb.usePower("zombie_infection", target.x, target.y, { radius: 6 });
+            // Nerfed from huge radius:6 infection bomb -> localized 5-zombie raid so kingdoms can actually fight back!
+            await this.wb.spawnUnit("zombie", target.x, target.y, 5);
             break;
           case "lightning_storm":
             await this.wb.usePower("lightning", target.x, target.y, { radius: 10, spacing: 4, duration: 1.5 });
@@ -683,7 +721,9 @@ export class LiveDirector {
             await this.wb.usePower("earthquake", target.x, target.y);
             break;
           case "blessing_rain":
-            await this.wb.usePower("blessing", target.x, target.y, { radius: 12 });
+            await this.wb.usePower("cloud_magic", target.x, target.y, { radius: 8, spacing: 5 });
+            await this.wb.usePower("blessing", target.x, target.y, { radius: 14, spacing: 3, duration: 1.6 });
+            await this.wb.usePower("powerup", target.x, target.y, { radius: 12, spacing: 4, duration: 1.2 });
             break;
         }
       } catch (err) {
@@ -705,21 +745,22 @@ export class LiveDirector {
     this.overviewUntil = now + seconds * 1000;
 
     let cx = 128;
-    let cy = 128;
+    let cy = 104;
     let zoom = 180;
     try {
       const cam = await this.wb.callTool<{ zoom_max?: number }>("camera_get");
-      if (cam.zoom_max) zoom = Math.round(cam.zoom_max * 0.85);
+      if (cam.zoom_max) zoom = Math.round(cam.zoom_max * 0.88);
       const summary = await this.wb.worldSummary();
       const ms = summary.map_size as { width?: number; height?: number } | string | undefined;
       if (typeof ms === "object" && ms?.width && ms?.height) {
         cx = Math.round(ms.width / 2);
-        cy = Math.round(ms.height / 2);
+        // Shift camera center down (~0.41h) so the map sits higher up, cleanly above the bottom HUD dock
+        cy = Math.round(ms.height * 0.41);
       } else if (typeof ms === "string" && ms.includes("x")) {
         const [w, h] = ms.split("x").map(Number);
         if (w && h) {
           cx = Math.round(w / 2);
-          cy = Math.round(h / 2);
+          cy = Math.round(h * 0.41);
         }
       }
     } catch {
@@ -775,8 +816,11 @@ export class LiveDirector {
       await this.wb.callTool("set_world_law", { id: "world_law_kingdom_expansion", enabled: true });
       await this.wb.callTool("set_world_law", { id: "world_law_civ_limit_population_100", enabled: true });
       await this.wb.callTool("set_world_law", { id: "world_law_diplomacy", enabled: true });
+      await this.wb.callTool("set_world_law", { id: "world_law_disasters_nature", enabled: false });
+      await this.wb.callTool("set_world_law", { id: "world_law_disasters_other", enabled: false });
+      await this.wb.callTool("set_age", { age: "age_hope", playing: false });
       this.rulesApplied = true;
-      console.log("[Director] Applied Eternal 4-Species world laws (wars & occupation allowed, no rebellions).");
+      console.log("[Director] Applied Eternal 4-Species world laws (Age of Hope locked, no random fire elementals).");
     } catch (err) {
       console.warn("[Director] Could not apply world laws:", err instanceof Error ? err.message : err);
     }
@@ -867,9 +911,11 @@ export class LiveDirector {
       return;
     }
 
-    // Require the Era to have lasted >= 45s and had at least 2 competing species before declaring victory/extinction
+    // Trigger reset on Total Extinction (0 kingdoms left after 90s grace period) OR single surviving winner (>= 45s)
     const elapsed = Date.now() - this.eraStartedAt;
-    if (this.eraHadMultipleSpecies && activeSpecies.size <= 1 && elapsed >= 45_000) {
+    const isTotalExtinction = activeSpecies.size === 0 && elapsed >= 90_000;
+    const isSingleWinner = this.eraHadMultipleSpecies && activeSpecies.size === 1 && elapsed >= 45_000;
+    if (isTotalExtinction || isSingleWinner) {
       this.eraResetting = true;
 
       if (activeSpecies.size === 1) {
@@ -881,7 +927,7 @@ export class LiveDirector {
         savePersistedStats(this.persisted);
 
         this.state.addFeed("king", `ERA #${this.eraNumber} WINNER: ${winnerLabel.toUpperCase()} (${newWins}W)!`);
-        this.hooks.onSpeak?.(`Era ${this.eraNumber} is over! ${winnerLabel} have conquered the world!`);
+        this.hooks.onSpeak?.(`The era is over! ${winnerLabel} have conquered the world!`);
         this.hooks.onAlert(
           this.state.makeAlert(
             "info",
@@ -902,6 +948,7 @@ export class LiveDirector {
             9500,
           ),
         );
+        this.hooks.onSpeak?.("Total extinction! Every species has perished! Forging a brand new world!");
       }
 
       await this.showWorldOverview(10);
@@ -976,7 +1023,7 @@ export class LiveDirector {
 
     // STAGE A: Intense ~18s Multi-Stage Apocalypse wiping out the whole world & population
     this.state.cameraFocusLabel = `APOCALYPSE · ENDING ERA #${endingEra}`;
-    this.hooks.onSpeak?.(`The apocalypse begins! Era ${endingEra} is being wiped from existence!`);
+    this.hooks.onSpeak?.("The apocalypse begins! The world is being wiped from existence!");
     this.hooks.onAlert(
       this.state.makeAlert(
         "death",
@@ -991,7 +1038,7 @@ export class LiveDirector {
 
     // STAGE B: Live-Drawn World Generation right on the same map!
     this.state.cameraFocusLabel = `DRAWING ERA #${this.eraNumber} · ${picked.label.toUpperCase()}`;
-    this.hooks.onSpeak?.(`Era ${this.eraNumber} begins! Drawing ${picked.label}. Type join 1 to 4 to enter!`);
+    this.hooks.onSpeak?.(`A new era begins! Drawing ${picked.label}! Type join 1 to 4 to enter!`);
     this.hooks.onAlert(
       this.state.makeAlert(
         "info",
@@ -1033,6 +1080,8 @@ export class LiveDirector {
     }
 
     await this.ensureVerticalWindow();
+    this.eraStartedAt = Date.now();
+    this.eraHadMultipleSpecies = false;
     this.state.addFeed("world", `Era #${this.eraNumber} (${picked.label}) began! Type !join 1-4!`);
     await this.showWorldOverview(6);
     return { era: this.eraNumber, template: picked.template, label: picked.label };
@@ -1721,6 +1770,7 @@ export class LiveDirector {
           king: spotlightHero.king,
           traits: spotlightHero.traits.slice(0, 6),
           statuses: spotlightHero.statuses.slice(0, 4),
+          equipment: spotlightHero.equipment ?? [],
           doing: spotlightHero.doing || "Exploring",
         }
       : null;

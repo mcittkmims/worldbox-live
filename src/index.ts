@@ -123,11 +123,47 @@ director = new LiveDirector(wb, state, {
     ytReplier.enqueueReply(text);
   },
   onSpeak: (text) => {
-    void tts.synthesize(text).then((url) => {
-      if (url) server.broadcastTts(url);
+    void tts.synthesizeSequence(text).then((urls) => {
+      if (urls && urls.length > 0) server.broadcastTts(urls);
     });
   },
 });
+
+const CHAT_REMINDERS = [
+  "⚔️ Want to play? Type !spawn in chat to enter the world, or !join 1 (Humans), !join 2 (Elves), !join 3 (Orcs), !join 4 (Dwarves)!",
+  "🌋 Vote for the next world disaster by typing 1, 2, 3, or 4 in chat! Last surviving species wins the Era!",
+  "🎥 Already in the world? Type !me to check your hero's stats & kills, or !cam to put the camera on your hero!",
+  "👑 New here? Type !spawn in chat right now — your hero will spawn on screen with your name above their head!",
+];
+let reminderIndex = 0;
+let reminderTimer: NodeJS.Timeout | null = null;
+let initialReminderTimer: NodeJS.Timeout | null = null;
+
+function sendChatReminder() {
+  if (!ytReplier.isReady()) return;
+  const text = CHAT_REMINDERS[reminderIndex % CHAT_REMINDERS.length];
+  reminderIndex++;
+  server.broadcastChatReply("WorldBoxBot", text);
+  ytReplier.enqueueReply(text);
+}
+
+function startChatReminders() {
+  if (reminderTimer) return;
+  const intervalSec = Math.max(60, Number(process.env.CHAT_REMINDER_SECONDS ?? 360));
+  initialReminderTimer = setTimeout(() => sendChatReminder(), 25_000);
+  reminderTimer = setInterval(() => sendChatReminder(), intervalSec * 1000);
+}
+
+function stopChatReminders() {
+  if (initialReminderTimer) {
+    clearTimeout(initialReminderTimer);
+    initialReminderTimer = null;
+  }
+  if (reminderTimer) {
+    clearInterval(reminderTimer);
+    reminderTimer = null;
+  }
+}
 
 async function main() {
   await server.listen(config.overlayPort);
@@ -136,6 +172,8 @@ async function main() {
   console.log(`   Control & Chat Panel:    http://localhost:${config.overlayPort}/mock\n`);
   await director.start();
   watchdog.start();
+  startChatReminders();
+  tts.warmUpWorker();
 
   if (config.youtubeLiveUrl) {
     console.log(`[YouTubeChat] Auto-connecting to ${config.youtubeLiveUrl}...`);
@@ -151,6 +189,8 @@ process.on("unhandledRejection", (err) => {
 
 process.on("SIGINT", () => {
   console.log("\nShutting down WorldBox Live...");
+  stopChatReminders();
+  tts.stop();
   watchdog.stop();
   ytReader.disconnect();
   director.stop();

@@ -92,6 +92,27 @@ export class OverlayServer {
         return;
       }
 
+      if (req.method === "GET" && (url.pathname.startsWith("/music/") || url.pathname.startsWith("/voice/"))) {
+        const subDir = url.pathname.startsWith("/voice/") ? "voice" : "music";
+        const prefixLen = subDir === "voice" ? "/voice/".length : "/music/".length;
+        const fileName = path.basename(decodeURIComponent(url.pathname.slice(prefixLen)));
+        if (!fileName.endsWith(".mp3")) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        const filePath = path.join(this.overlayDir, subDir, fileName);
+        if (!fs.existsSync(filePath)) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        const buf = fs.readFileSync(filePath);
+        res.writeHead(200, { "Content-Type": "audio/mpeg", "Cache-Control": "public, max-age=86400" });
+        res.end(buf);
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/api/health") {
         return this.sendJson(res, 200, { ok: true, health: handlers.getHealthStatus?.() ?? null });
       }
@@ -155,8 +176,9 @@ export class OverlayServer {
     this.broadcast({ type: "youtube_status", data: status });
   }
 
-  broadcastTts(url: string): void {
-    this.broadcast({ type: "tts", data: { url } });
+  broadcastTts(urls: string | string[]): void {
+    const list = Array.isArray(urls) ? urls : [urls];
+    this.broadcast({ type: "tts", data: { url: list[0], urls: list } });
   }
 
   private broadcast(payload: unknown): void {

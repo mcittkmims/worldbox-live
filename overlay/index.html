@@ -6,7 +6,7 @@
   <title>WorldBox Live — Overlay</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=VT323&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Rubik:wght@600;700;800;900&display=swap" rel="stylesheet" />
   <style>
     :root {
       --ink: #14100d;
@@ -34,11 +34,10 @@
       height: 1920px;
       background: transparent;
       overflow: hidden;
-      font-family: "Silkscreen", "Courier New", monospace;
+      font-family: "Rubik", -apple-system, BlinkMacSystemFont, sans-serif;
       color: var(--parchment);
       user-select: none;
-      image-rendering: pixelated;
-      -webkit-font-smoothing: none;
+      -webkit-font-smoothing: antialiased;
     }
 
     /* Authentic WorldBox stepped pixel wood-and-stone panel */
@@ -82,8 +81,8 @@
     }
 
     .grave-label {
-      font-size: 15px;
-      font-weight: 700;
+      font-size: 18px;
+      font-weight: 800;
       color: var(--red-hi);
       white-space: nowrap;
       text-shadow:
@@ -93,12 +92,13 @@
     }
 
     .grave-cause {
-      font-family: "VT323", monospace;
-      font-size: 20px;
+      font-family: "Rubik", sans-serif;
+      font-size: 17px;
+      font-weight: 700;
       color: var(--parchment);
-      background: rgba(20, 16, 13, 0.85);
+      background: rgba(20, 16, 13, 0.88);
       border: 2px solid var(--ink);
-      padding: 1px 6px;
+      padding: 2px 8px;
       white-space: nowrap;
     }
 
@@ -139,10 +139,10 @@
     }
 
     .nt-name {
-      font-size: 16px;
-      font-weight: 700;
+      font-size: 20px;
+      font-weight: 800;
       color: #ffffff;
-      letter-spacing: 0.4px;
+      letter-spacing: 0.3px;
       text-shadow:
         -2px 0 0 var(--ink),
          2px 0 0 var(--ink),
@@ -152,18 +152,18 @@
          2px -2px 0 var(--ink),
         -2px  2px 0 var(--ink),
          2px  2px 0 var(--ink),
-         0  4px 0 rgba(0, 0, 0, 0.6);
+         0  4px 0 rgba(0, 0, 0, 0.65);
     }
 
     .nametag.spotlight .nt-name {
-      font-size: 19px;
+      font-size: 24px;
       color: var(--gold-hi);
     }
 
     .nt-kills {
-      font-size: 12px;
-      font-weight: 700;
-      padding: 1px 5px;
+      font-size: 14px;
+      font-weight: 800;
+      padding: 2px 6px;
       background: var(--red);
       border: 2px solid var(--ink);
       color: #fff;
@@ -200,6 +200,24 @@
     }
 
     /* 2. Top Safe-Zone HUD */
+    .join-cmd-badge {
+      display: inline-block;
+      padding: 6px 18px;
+      background: var(--gold);
+      border: 4px solid var(--ink);
+      box-shadow: inset 3px 3px 0 var(--gold-hi), inset -3px -3px 0 var(--gold-lo), 0 4px 0 var(--ink);
+      color: var(--ink);
+      font-size: 38px;
+      font-weight: 700;
+      text-shadow: none;
+      animation: pulseCmd 1.6s steps(2, start) infinite;
+    }
+
+    @keyframes pulseCmd {
+      0%, 100% { background: var(--gold); }
+      50% { background: var(--gold-hi); }
+    }
+
     .top-bar {
       position: absolute;
       top: 34px;
@@ -224,8 +242,10 @@
       align-items: center;
       justify-content: space-between;
       padding: 10px 14px;
-      font-size: 14px;
+      font-family: "Chakra Petch", sans-serif;
+      font-size: 18px;
       font-weight: 700;
+      letter-spacing: 0.3px;
     }
 
     .live-group {
@@ -254,13 +274,14 @@
     }
 
     .cam-strip {
-      padding: 7px 12px;
-      font-family: "VT323", monospace;
-      font-size: 24px;
-      letter-spacing: 0.5px;
+      padding: 8px 14px;
+      font-family: "Chakra Petch", sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
       color: var(--gold-hi);
       text-shadow: 2px 2px 0 var(--ink);
-      background: rgba(20, 16, 13, 0.78);
+      background: rgba(20, 16, 13, 0.84);
       border: 3px solid var(--ink);
       border-left: 5px solid var(--gold);
     }
@@ -277,8 +298,10 @@
       padding-bottom: 8px;
       margin-bottom: 8px;
       border-bottom: 3px solid var(--wood-light);
-      font-size: 13px;
+      font-family: "Chakra Petch", sans-serif;
+      font-size: 17px;
       font-weight: 700;
+      letter-spacing: 0.4px;
       color: var(--gold);
       text-shadow: 2px 2px 0 var(--ink);
     }
@@ -287,21 +310,23 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 5px 4px;
-      font-family: "VT323", monospace;
-      font-size: 25px;
-      line-height: 1.1;
+      padding: 6px 4px;
+      font-family: "Rubik", sans-serif;
+      font-size: 21px;
+      font-weight: 700;
+      line-height: 1.15;
       text-shadow: 2px 2px 0 var(--ink);
       border-bottom: 2px solid rgba(86, 69, 54, 0.45);
     }
 
     .lb-row:last-child { border-bottom: none; }
     .lb-name { display: flex; align-items: center; gap: 7px; }
-    .lb-rank { color: var(--gold); min-width: 26px; }
-    .lb-meta { color: var(--stone); font-size: 22px; }
+    .lb-rank { color: var(--gold); min-width: 28px; }
+    .lb-meta { color: var(--stone); font-size: 18px; font-weight: 600; }
     .lb-empty {
-      font-family: "VT323", monospace;
-      font-size: 23px;
+      font-family: "Rubik", sans-serif;
+      font-size: 19px;
+      font-weight: 600;
       color: var(--stone);
       padding: 4px 0;
     }
@@ -311,7 +336,7 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      width: 340px;
+      width: 375px;
     }
 
     .cmd-sign {
@@ -322,53 +347,67 @@
       padding: 10px 14px;
     }
 
+    .k-head-grid,
     .k-row {
-      display: flex;
+      display: grid;
+      grid-template-columns: 1fr 62px 56px;
       align-items: center;
-      justify-content: space-between;
-      padding: 4px 2px;
-      font-family: "VT323", monospace;
-      font-size: 24px;
-      line-height: 1.1;
+      column-gap: 8px;
+    }
+
+    .k-row {
+      padding: 5px 2px;
+      font-family: "Rubik", sans-serif;
+      font-size: 21px;
+      font-weight: 700;
+      line-height: 1.15;
       text-shadow: 2px 2px 0 var(--ink);
       border-bottom: 2px solid rgba(86, 69, 54, 0.45);
     }
 
+    .k-col-num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-size: 19px;
+      font-weight: 700;
+    }
+
     .k-row:last-child { border-bottom: none; }
-    .k-left { display: flex; align-items: center; gap: 7px; overflow: hidden; }
+    .k-left { display: flex; align-items: center; gap: 8px; overflow: hidden; }
     .k-num {
       display: inline-block;
-      width: 22px;
-      height: 22px;
-      line-height: 18px;
+      width: 26px;
+      height: 26px;
+      line-height: 22px;
       text-align: center;
       background: var(--gold);
       border: 2px solid var(--ink);
       color: var(--ink);
-      font-family: "Silkscreen", monospace;
-      font-size: 12px;
-      font-weight: 700;
+      font-family: "Rubik", sans-serif;
+      font-size: 16px;
+      font-weight: 900;
       text-shadow: none;
       flex-shrink: 0;
     }
-    .k-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 175px; }
-    .k-pop { color: var(--stone); font-size: 21px; flex-shrink: 0; }
-    .k-war { color: var(--red-hi); font-size: 14px; font-family: "Silkscreen", monospace; margin-left: 4px; }
+    .k-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 185px; }
+    .k-pop { color: var(--stone); font-size: 18px; font-weight: 700; flex-shrink: 0; }
+    .k-war { color: var(--red-hi); font-size: 14px; font-family: "Chakra Petch", sans-serif; font-weight: 700; margin-left: 4px; }
 
     .cmd-list {
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      font-family: "VT323", monospace;
-      font-size: 24px;
-      line-height: 1.15;
+      gap: 6px;
+      font-family: "Rubik", sans-serif;
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.2;
       text-shadow: 2px 2px 0 var(--ink);
     }
 
     .cmd-key {
       color: var(--gold-hi);
-      font-weight: 700;
-      margin-right: 6px;
+      font-weight: 800;
+      margin-right: 8px;
     }
 
     /* 3. Center Pop-up Decree Banner */
@@ -393,30 +432,57 @@
     }
 
     #alert-title {
-      font-size: 24px;
-      font-weight: 700;
+      font-family: "Rubik", sans-serif;
+      font-size: 32px;
+      font-weight: 900;
       color: var(--gold-hi);
       text-shadow: 3px 3px 0 var(--ink);
     }
 
     #alert-subtitle {
       margin-top: 6px;
-      font-family: "VT323", monospace;
-      font-size: 28px;
+      font-family: "Rubik", sans-serif;
+      font-size: 24px;
+      font-weight: 700;
       color: var(--parchment);
       text-shadow: 2px 2px 0 var(--ink);
     }
 
-    /* 4. Bottom-Safe Zone (above YouTube Vertical Live 360px chat/title UI) */
+    /* 4. Bottom-Safe Zone (above YouTube Vertical Live chat input bar) */
     .bottom-dock {
       position: absolute;
-      bottom: 370px;
+      bottom: 270px;
       left: 28px;
       right: 28px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
       z-index: 20;
+    }
+
+    .bottom-cta {
+      padding: 20px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      font-family: "Rubik", sans-serif;
+      font-size: 44px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      white-space: nowrap;
+      color: #ffffff;
+      text-shadow:
+        -3px 0 0 var(--ink), 3px 0 0 var(--ink),
+         0 -3px 0 var(--ink), 0 3px 0 var(--ink),
+         4px 5px 0 var(--ink);
+    }
+
+    .bottom-cta .join-cmd-badge {
+      font-family: "Rubik", sans-serif;
+      font-size: 50px;
+      font-weight: 900;
+      padding: 6px 22px;
     }
 
     .bottom-row {
@@ -488,8 +554,9 @@
     }
 
     .hc-name {
-      font-size: 17px;
-      font-weight: 700;
+      font-family: "Rubik", sans-serif;
+      font-size: 20px;
+      font-weight: 800;
       color: var(--gold-hi);
       text-shadow: 2px 2px 0 var(--ink);
       display: flex;
@@ -501,9 +568,10 @@
     }
 
     .hc-sub {
-      margin-top: 3px;
-      font-family: "VT323", monospace;
-      font-size: 22px;
+      margin-top: 4px;
+      font-family: "Chakra Petch", sans-serif;
+      font-size: 16px;
+      font-weight: 700;
       color: var(--stone);
       text-transform: uppercase;
       line-height: 1;
@@ -545,9 +613,9 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-family: "Silkscreen", monospace;
-      font-size: 13px;
-      font-weight: 700;
+      font-family: "Rubik", sans-serif;
+      font-size: 15px;
+      font-weight: 800;
       color: #ffffff;
       text-shadow:
         -2px 0 0 var(--ink), 2px 0 0 var(--ink),
@@ -559,8 +627,9 @@
       grid-template-columns: 1fr 1fr 1fr;
       gap: 6px;
       margin-bottom: 10px;
-      font-family: "VT323", monospace;
-      font-size: 22px;
+      font-family: "Chakra Petch", sans-serif;
+      font-size: 16px;
+      font-weight: 700;
       text-align: center;
     }
 
@@ -609,9 +678,39 @@
       display: block;
     }
 
+    .hc-gear {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 6px;
+    }
+
+    .wb-gear-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 7px;
+      background: #1a1410;
+      border: 2px solid var(--ink);
+      box-shadow: inset 1px 1px 0 #3a2e23;
+      font-family: "Rubik", sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--parchment);
+      line-height: 1.2;
+    }
+
+    .wb-gear-dot {
+      width: 9px;
+      height: 9px;
+      border: 1.5px solid var(--ink);
+      flex-shrink: 0;
+    }
+
     .hc-doing {
-      font-family: "VT323", monospace;
-      font-size: 20px;
+      font-family: "Rubik", sans-serif;
+      font-size: 15px;
+      font-weight: 600;
       color: var(--stone);
       border-top: 2px solid rgba(86, 69, 54, 0.5);
       padding-top: 5px;
@@ -622,13 +721,14 @@
 
     .feed-item {
       align-self: flex-start;
-      padding: 4px 12px;
-      background: rgba(20, 16, 13, 0.84);
+      padding: 5px 12px;
+      background: rgba(20, 16, 13, 0.86);
       border: 3px solid var(--ink);
       border-left: 5px solid var(--wood-edge);
-      font-family: "VT323", monospace;
-      font-size: 24px;
-      line-height: 1.15;
+      font-family: "Rubik", sans-serif;
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.2;
       color: var(--parchment);
       text-shadow: 2px 2px 0 var(--ink);
     }
@@ -653,19 +753,22 @@
     }
 
     .poll-title {
-      font-size: 15px;
+      font-family: "Chakra Petch", sans-serif;
+      font-size: 21px;
       font-weight: 700;
+      letter-spacing: 0.4px;
       color: var(--gold);
       text-shadow: 2px 2px 0 var(--ink);
     }
 
     .poll-timer {
-      font-size: 18px;
+      font-family: "Chakra Petch", sans-serif;
+      font-size: 22px;
       font-weight: 700;
       color: var(--gold-hi);
       background: #17120e;
       border: 3px solid var(--ink);
-      padding: 3px 10px;
+      padding: 3px 12px;
       text-shadow: 2px 2px 0 var(--ink);
     }
 
@@ -678,15 +781,16 @@
     .poll-opt {
       position: relative;
       overflow: hidden;
-      padding: 8px 12px;
+      padding: 10px 14px;
       background: #1b1612;
       border: 3px solid var(--ink);
       box-shadow: inset 2px 2px 0 #332920;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-family: "VT323", monospace;
-      font-size: 26px;
+      font-family: "Rubik", sans-serif;
+      font-size: 23px;
+      font-weight: 700;
       text-shadow: 2px 2px 0 var(--ink);
     }
 
@@ -711,17 +815,17 @@
 
     .poll-key {
       display: inline-block;
-      width: 26px;
-      height: 26px;
-      line-height: 22px;
+      width: 30px;
+      height: 30px;
+      line-height: 26px;
       text-align: center;
       background: var(--gold);
       border: 2px solid var(--ink);
       box-shadow: inset 2px 2px 0 var(--gold-hi), inset -2px -2px 0 var(--gold-lo);
       color: var(--ink);
-      font-family: "Silkscreen", monospace;
-      font-size: 14px;
-      font-weight: 700;
+      font-family: "Rubik", sans-serif;
+      font-size: 18px;
+      font-weight: 900;
       text-shadow: none;
     }
   </style>
@@ -773,9 +877,10 @@
       </div>
 
       <div class="wb-panel kingdoms-card">
-        <div class="panel-head" style="margin-bottom:6px;padding-bottom:6px;">
+        <div class="panel-head k-head-grid" style="margin-bottom:6px;padding-bottom:6px;">
           <span>SPECIES (!JOIN)</span>
-          <span style="color: var(--stone)">WINS · POP</span>
+          <span style="color: var(--stone); text-align: right;">WINS</span>
+          <span style="color: var(--stone); text-align: right;">POP</span>
         </div>
         <div id="kingdom-rows">
           <div class="lb-empty">Loading species...</div>
@@ -814,6 +919,8 @@
         <div id="hc-stats" class="hc-stats"></div>
         <div class="hc-traits-label">TRAITS</div>
         <div id="hc-traits" class="hc-traits"></div>
+        <div class="hc-traits-label">EQUIPMENT</div>
+        <div id="hc-gear" class="hc-gear"></div>
         <div id="hc-doing" class="hc-doing"></div>
       </div>
     </div>
@@ -824,6 +931,11 @@
         <div id="poll-timer" class="poll-timer">02:00</div>
       </div>
       <div id="poll-grid" class="poll-grid"></div>
+    </div>
+
+    <div class="wb-panel-gold bottom-cta">
+      <span class="join-cmd-badge">!SPAWN</span>
+      <span>TO JOIN THE GAME</span>
     </div>
   </div>
 
@@ -851,6 +963,7 @@
     const hcHpText = document.getElementById("hc-hp-text");
     const hcStats = document.getElementById("hc-stats");
     const hcTraits = document.getElementById("hc-traits");
+    const hcGear = document.getElementById("hc-gear");
     const hcDoing = document.getElementById("hc-doing");
     const pollTimer = document.getElementById("poll-timer");
     const pollGrid = document.getElementById("poll-grid");
@@ -1026,6 +1139,31 @@
 
     let lastCardUnitId = null;
     let lastCardTraitsKey = "";
+    let lastCardGearKey = "";
+
+    function formatGearPill(eq) {
+      const id = String(eq.item || "").toLowerCase();
+      const rawName = String(eq.name || eq.item || "").replace(/[()]/g, "").trim();
+      const matColors = {
+        adamantine: "#e0485a",
+        mythril: "#4fd1c5",
+        steel: "#cbd5e1",
+        iron: "#94a3b8",
+        silver: "#e2e8f0",
+        bronze: "#d97706",
+        copper: "#ea580c",
+        gold: "#f4c542",
+        leather: "#a16207",
+        wood: "#92400e",
+        stone: "#78716c",
+        bone: "#e7e5e4",
+      };
+      let color = "#d4d4d8";
+      for (const [m, c] of Object.entries(matColors)) {
+        if (id.includes(m) || rawName.toLowerCase().includes(m)) { color = c; break; }
+      }
+      return `<span class="wb-gear-pill"><span class="wb-gear-dot" style="background:${color}"></span>${esc(rawName)}</span>`;
+    }
 
     function renderState(s) {
       liveSq.classList.toggle("offline", !s.connected);
@@ -1067,7 +1205,8 @@
                 <span class="k-name" style="color:${color}">${esc(label)}</span>
                 ${k.atWar ? `<span class="k-war">WAR</span>` : ""}
               </div>
-              <div class="k-pop"><span style="color:${winColor};margin-right:6px;">${wins}W</span>${k.population}</div>
+              <div class="k-col-num" style="color:${winColor}">${wins}</div>
+              <div class="k-col-num" style="color:var(--parchment)">${k.population}</div>
             </div>
           `;
         }).join("");
@@ -1103,6 +1242,14 @@
           const traits = (hc.traits || []).map((t) => getTraitBadge(t)).join("");
           hcTraits.innerHTML = traits || `<span class="wb-trait-name" style="color:var(--stone)">None</span>`;
         }
+        const gearList = hc.equipment || [];
+        const gearKey = gearList.map((g) => `${g.item}:${g.name}`).join(",");
+        if (gearKey !== lastCardGearKey) {
+          lastCardGearKey = gearKey;
+          hcGear.innerHTML = gearList.length
+            ? gearList.map((g) => formatGearPill(g)).join("")
+            : `<span style="font-size:13px;font-weight:600;color:var(--stone)">Unarmed</span>`;
+        }
         const doing = hc.doing && hc.doing !== "???" ? hc.doing : "";
         hcDoing.style.display = doing ? "block" : "none";
         hcDoing.textContent = `Task: ${doing}`;
@@ -1110,6 +1257,7 @@
         heroCard.classList.remove("visible");
         lastCardUnitId = null;
         lastCardTraitsKey = "";
+        lastCardGearKey = "";
       }
 
       if (s.poll) {
@@ -1161,25 +1309,68 @@
       // Disabled oscillator beeps — pure WorldBox game SFX + AndrewNeural TTS voiceover only
     }
 
+    // --- Calm Royalty-Free Ambient Piano Playlist (Kevin MacLeod CC-BY 4.0, OBS Live Stream ONLY) ---
+    const BGM_TRACKS = [
+      "/music/km_midsummer_sky.mp3",
+      "/music/km_clean_soul.mp3",
+      "/music/km_touching_moments.mp3",
+    ];
+    let bgmIndex = 0;
+    let bgmAudio = null;
+    const BGM_VOL_NORMAL = 0.24;
+    const BGM_VOL_DUCKED = 0.08;
+
+    function startBgmPlaylist() {
+      if (!window.obsstudio) return;
+      if (bgmAudio) return;
+      bgmAudio = new Audio();
+      bgmAudio.volume = BGM_VOL_NORMAL;
+      bgmAudio.addEventListener("ended", () => {
+        bgmIndex = (bgmIndex + 1) % BGM_TRACKS.length;
+        bgmAudio.src = BGM_TRACKS[bgmIndex];
+        bgmAudio.play().catch(() => {});
+      });
+      bgmAudio.src = BGM_TRACKS[bgmIndex];
+      bgmAudio.play().catch(() => {});
+    }
+
+    function setBgmDucked(ducked) {
+      if (bgmAudio) bgmAudio.volume = ducked ? BGM_VOL_DUCKED : BGM_VOL_NORMAL;
+    }
+
     const ttsQueue = [];
     let ttsPlaying = false;
-    function enqueueTts(url) {
+    function enqueueTts(urls) {
       // Only play TTS inside OBS Browser Source (keeps local browser preview tabs 100% silent!)
       if (!window.obsstudio) return;
+      const list = Array.isArray(urls) ? urls.filter(Boolean) : [urls].filter(Boolean);
+      if (list.length === 0) return;
       if (ttsQueue.length >= 4) ttsQueue.shift();
-      ttsQueue.push(url);
+      ttsQueue.push(list);
       if (!ttsPlaying) pumpTts();
+    }
+    function playClipList(list, idx, done) {
+      if (idx >= list.length) { done(); return; }
+      const audio = new Audio(list[idx]);
+      audio.volume = 0.92;
+      // Seamless 0ms handoff between parts of the same sentence (e.g., [username] + [joined as an elf!])
+      audio.onended = () => playClipList(list, idx + 1, done);
+      audio.onerror = () => playClipList(list, idx + 1, done);
+      audio.play().catch(() => playClipList(list, idx + 1, done));
     }
     function pumpTts() {
       const next = ttsQueue.shift();
-      if (!next) { ttsPlaying = false; return; }
+      if (!next) {
+        ttsPlaying = false;
+        setBgmDucked(false);
+        return;
+      }
       ttsPlaying = true;
-      const audio = new Audio(next);
-      audio.volume = 0.85;
-      audio.onended = () => setTimeout(pumpTts, 300);
-      audio.onerror = () => setTimeout(pumpTts, 300);
-      audio.play().catch(() => setTimeout(pumpTts, 300));
+      setBgmDucked(true);
+      playClipList(next, 0, () => setTimeout(pumpTts, 220));
     }
+
+    startBgmPlaylist();
 
     function showAlert(a) {
       if (alertQueue.length >= 6) alertQueue.shift();
@@ -1217,7 +1408,7 @@
           const msg = JSON.parse(ev.data);
           if (msg.type === "state") renderState(msg.data);
           else if (msg.type === "alert") showAlert(msg.data);
-          else if (msg.type === "tts" && msg.data?.url) enqueueTts(msg.data.url);
+          else if (msg.type === "tts" && (msg.data?.urls || msg.data?.url)) enqueueTts(msg.data.urls || msg.data.url);
         } catch {}
       };
       ws.onclose = () => setTimeout(connect, 1000);

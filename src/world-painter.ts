@@ -195,69 +195,73 @@ export async function paintWorldLive(wb: WorldBoxClient, layout: string): Promis
       let shape = 0;
       if (layout === "ring_world") {
         const dCenter = Math.hypot(x - 128, y - 128);
-        const ring = Math.exp(-Math.pow((dCenter - 68) / 27, 2));
-        const centerIsle = Math.exp(-Math.pow(dCenter / 20, 2)) * 0.85;
+        const ring = Math.exp(-Math.pow((dCenter - 66) / 30, 2));
+        const centerIsle = Math.exp(-Math.pow(dCenter / 24, 2)) * 0.85;
         shape = Math.max(ring, centerIsle);
       } else if (layout === "twin_continents") {
-        const west = Math.exp(-Math.pow((x - 68) / 38, 2) - Math.pow((y - 128) / 76, 2));
-        const east = Math.exp(-Math.pow((x - 188) / 38, 2) - Math.pow((y - 128) / 76, 2));
-        const straitIsle = Math.exp(-Math.pow((x - 128) / 14, 2) - Math.pow((y - 128) / 22, 2)) * 0.65;
+        const west = Math.exp(-Math.pow((x - 76) / 44, 2) - Math.pow((y - 128) / 80, 2));
+        const east = Math.exp(-Math.pow((x - 180) / 44, 2) - Math.pow((y - 128) / 80, 2));
+        const straitIsle = Math.exp(-Math.pow((x - 128) / 22, 2) - Math.pow((y - 128) / 26, 2)) * 0.78;
         shape = Math.max(west, east, straitIsle);
       } else if (layout === "grand_pangaea") {
-        const dCenter = Math.hypot((x - 128) / 96, (y - 128) / 96);
-        shape = Math.max(0, 1 - dCenter * dCenter * 0.92);
+        const dCenter = Math.hypot((x - 128) / 98, (y - 128) / 98);
+        shape = Math.max(0, 1 - dCenter * dCenter * 0.90);
       } else if (layout === "crossroads") {
         // Dramatic X-shaped land bridges meeting at a central fortress
         const diag1 = Math.abs((x - 128) - (y - 128)) / Math.SQRT2;
         const diag2 = Math.abs((x - 128) + (y - 128)) / Math.SQRT2;
-        const arm1 = Math.exp(-Math.pow(diag1 / 26, 2));
-        const arm2 = Math.exp(-Math.pow(diag2 / 26, 2));
+        const arm1 = Math.exp(-Math.pow(diag1 / 28, 2));
+        const arm2 = Math.exp(-Math.pow(diag2 / 28, 2));
         const radial = Math.max(0, 1 - Math.pow(Math.hypot(x - 128, y - 128) / 118, 2));
         shape = Math.max(arm1, arm2) * (0.45 + 0.55 * radial);
       } else if (layout === "archipelago") {
-        // 10 scattered fractal islands for intense naval warfare
+        // Tightly clustered fractal islands with narrow swimmable straits & natural sandbars
         const isles: Array<[number, number, number]> = [
-          [64, 190, 32], [192, 190, 32], [64, 66, 32], [192, 66, 32],
-          [128, 206, 20], [128, 50, 20], [46, 128, 20], [210, 128, 20],
-          [110, 142, 19], [148, 114, 19],
+          [70, 184, 38], [186, 184, 38], [70, 72, 38], [186, 72, 38],
+          [128, 198, 26], [128, 58, 26], [56, 128, 26], [200, 128, 26],
+          [112, 140, 26], [144, 116, 26],
         ];
         for (const [ix, iy, ir] of isles) {
           const v = Math.exp(-Math.pow(Math.hypot(x - ix, y - iy) / ir, 2));
           if (v > shape) shape = v;
         }
       } else if (layout === "north_south") {
-        // Giant Northern & Southern supercontinents split by a central sea
-        const north = Math.exp(-Math.pow((x - 128) / 86, 2) - Math.pow((y - 188) / 38, 2));
-        const south = Math.exp(-Math.pow((x - 128) / 86, 2) - Math.pow((y - 68) / 38, 2));
-        const midIsle = Math.exp(-Math.pow((x - 128) / 26, 2) - Math.pow((y - 128) / 14, 2)) * 0.72;
+        // Giant Northern & Southern supercontinents with a narrow central strait & stepping-stone isle
+        const north = Math.exp(-Math.pow((x - 128) / 88, 2) - Math.pow((y - 180) / 44, 2));
+        const south = Math.exp(-Math.pow((x - 128) / 88, 2) - Math.pow((y - 76) / 44, 2));
+        const midIsle = Math.exp(-Math.pow((x - 128) / 30, 2) - Math.pow((y - 128) / 22, 2)) * 0.80;
         shape = Math.max(north, south, midIsle);
       } else if (layout === "crescent") {
         // Sweeping C-shaped crescent continent wrapping around a glowing eastern bay & isle
         const dOuter = Math.hypot(x - 134, y - 128);
-        const dBay = Math.hypot(x - 166, y - 128);
-        const outer = Math.exp(-Math.pow(dOuter / 92, 2));
-        const bayCut = Math.exp(-Math.pow(dBay / 52, 2)) * 0.95;
-        const bayIsle = Math.exp(-Math.pow(Math.hypot(x - 178, y - 128) / 18, 2)) * 0.75;
+        const dBay = Math.hypot(x - 168, y - 128);
+        const outer = Math.exp(-Math.pow(dOuter / 94, 2));
+        const bayCut = Math.exp(-Math.pow(dBay / 50, 2)) * 0.92;
+        const bayIsle = Math.exp(-Math.pow(Math.hypot(x - 178, y - 128) / 22, 2)) * 0.78;
         shape = Math.max(0, outer - bayCut, bayIsle);
       } else {
-        // Four Continents: 4 organic landmasses + small central archipelago
+        // Four Continents: 4 large organic landmasses meeting near a central stepping-stone island
         for (const h of homelands) {
           const d = Math.hypot(x - h.x, y - h.y);
-          const v = Math.exp(-Math.pow(d / 44, 2));
+          const v = Math.exp(-Math.pow(d / 50, 2));
           if (v > shape) shape = v;
         }
-        const center = Math.exp(-Math.pow(Math.hypot(x - 128, y - 128) / 20, 2)) * 0.72;
+        const center = Math.exp(-Math.pow(Math.hypot(x - 128, y - 128) / 28, 2)) * 0.80;
         if (center > shape) shape = center;
       }
 
-      // Combine macro shape with rich fractal detail
-      const elev = (shape * 0.68 + n * 0.56 - 0.14) * edgeMask;
+      // Subtle ridged noise so mountains are rare scenic peaks, leaving ~95% of land fertile & buildable
+      const rRaw = fbm(x / 30 + 41.2, y / 30 + 13.7, 4);
+      const ridge = Math.pow(1 - Math.abs(rRaw * 2 - 1), 3.0);
 
-      // Pick regional biome (0=Grass, 1=Enchanted, 2=Savanna, 3=Maple) by nearest homeland with noisy border
+      // Pure organic fractal elevation (zero artificial bridge lines or clamps!)
+      const elev = (shape * 0.66 + n * 0.48 + (shape > 0.60 ? ridge * 0.12 : 0) - 0.14) * edgeMask;
+
+      // Pick regional biome (0=Grass, 1=Enchanted, 2=Savanna, 3=Maple) with wide organic fractal borders
       let bIdx = 0;
       let bestD = 1e9;
-      const bx = x + (n - 0.5) * 26;
-      const by = y + (fbm(x / 35 + 5, y / 35 + 9, 2) - 0.5) * 26;
+      const bx = x + (fbm(x / 48 + 2.3, y / 48 + 8.1, 3) - 0.5) * 68;
+      const by = y + (fbm(x / 48 + 15.7, y / 48 + 21.4, 3) - 0.5) * 68;
       for (let i = 0; i < homelands.length; i++) {
         const d = Math.hypot(bx - homelands[i].x, by - homelands[i].y);
         if (d < bestD) {
@@ -267,12 +271,12 @@ export async function paintWorldLive(wb: WorldBoxClient, layout: string): Promis
       }
 
       let ch = "~"; // deep_ocean
-      if (elev >= 0.86) {
-        ch = "S"; // mountains+snow_summit
+      if (elev >= 0.92) {
+        ch = "S"; // rare snow-capped summit
+      } else if (elev >= 0.87) {
+        ch = "M"; // rare mountain peak
       } else if (elev >= 0.80) {
-        ch = "M"; // mountains
-      } else if (elev >= 0.73) {
-        ch = "H"; // hills
+        ch = "H"; // occasional hills
       } else if (elev >= 0.59) {
         // High soil + biome (A, B, C, D)
         ch = ["A", "B", "C", "D"][bIdx];
@@ -281,9 +285,9 @@ export async function paintWorldLive(wb: WorldBoxClient, layout: string): Promis
         ch = ["a", "b", "c", "d"][bIdx];
       } else if (elev >= 0.385) {
         ch = "s"; // sand
-      } else if (elev >= 0.32) {
+      } else if (elev >= 0.31) {
         ch = "w"; // shallow_waters
-      } else if (elev >= 0.25) {
+      } else if (elev >= 0.23) {
         ch = "o"; // close_ocean
       }
 
@@ -356,13 +360,26 @@ export async function paintWorldLive(wb: WorldBoxClient, layout: string): Promis
     await sleep(wave.pauseMs);
   }
 
-  // Sprinkle natural forests & starter stone/gold resources near each homeland
+  // Blanket the continents with lush WorldBox forests, bushes, flowers, and ore veins!
+  const floraGrid = [
+    [56, 56], [128, 56], [200, 56],
+    [56, 128], [128, 128], [200, 128],
+    [56, 200], [128, 200], [200, 200],
+  ];
+  for (const [fx, fy] of floraGrid) {
+    await wb.usePower("fertilizer_trees", fx, fy, { brush: "circ_15" });
+    await wb.usePower("fertilizer_plants", fx, fy, { brush: "circ_15" });
+  }
+  await sleep(220);
+
+  // Sprinkle extra forests & starter stone/iron/gold resources near each homeland
   const finalHomes = bestHome.map((h) => ({ x: h.x, y: h.y }));
   for (const h of finalHomes) {
     await wb.usePower("fertilizer_trees", h.x, h.y, { brush: "circ_15" });
+    await wb.usePower("fertilizer_plants", h.x, h.y, { brush: "circ_15" });
     await wb.usePower("stone", Math.min(248, h.x + 8), Math.min(248, h.y + 6), { brush: "circ_3" });
     await wb.usePower("gold", Math.max(8, h.x - 8), Math.max(8, h.y - 6), { brush: "circ_2" });
-    await sleep(180);
+    await sleep(160);
   }
 
   return { homelands: finalHomes };

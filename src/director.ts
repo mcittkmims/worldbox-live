@@ -765,8 +765,9 @@ export class LiveDirector {
         if (count === 0 || !hasKingdom) {
           const lastRevive = this.lastSpeciesReviveAt.get(sp) ?? 0;
           if (now - lastRevive > 90_000) {
-            this.lastSpeciesReviveAt.set(sp, now);
             const spot = await this.findRevivalSpot();
+            if (!spot) continue;
+            this.lastSpeciesReviveAt.set(sp, now);
             const founders = 10;
             await this.wb.spawnUnit(sp, spot.x, spot.y, founders);
             this.speciesPopulations.set(sp, count + founders);
@@ -783,8 +784,12 @@ export class LiveDirector {
     }
   }
 
-  /** Verify a tile is dry, walkable, buildable land (not water, mountain, or lava); spiral out if needed. */
-  private async findDryTile(cx: number, cy: number): Promise<{ x: number; y: number } | null> {
+  /** Verify a tile is dry, walkable, buildable land (not water, mountain, or lava); optionally require unowned (no city/kingdom). */
+  private async findDryTile(
+    cx: number,
+    cy: number,
+    requireUnowned = false,
+  ): Promise<{ x: number; y: number } | null> {
     const offsets: Array<[number, number]> = [[0, 0]];
     for (let r = 1; r <= 6; r++) {
       offsets.push([r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]);
@@ -793,14 +798,16 @@ export class LiveDirector {
       const tx = Math.max(2, Math.round(cx + dx));
       const ty = Math.max(2, Math.round(cy + dy));
       try {
-        const t = await this.wb.callTool<{ water?: boolean; mountain?: boolean; lava?: boolean }>(
-          "tile_info",
-          { x: tx, y: ty },
-          800,
-        );
-        if (!t.water && !t.mountain && !t.lava) {
-          return { x: tx, y: ty };
-        }
+        const t = await this.wb.callTool<{
+          water?: boolean;
+          mountain?: boolean;
+          lava?: boolean;
+          city?: string;
+          kingdom?: string;
+        }>("tile_info", { x: tx, y: ty }, 800);
+        if (t.water || t.mountain || t.lava) continue;
+        if (requireUnowned && (t.city || t.kingdom)) continue;
+        return { x: tx, y: ty };
       } catch {
         // Out of bounds or transient error; try next offset
       }
@@ -808,94 +815,94 @@ export class LiveDirector {
     return null;
   }
 
-  /** Find an unclaimed dry land tile via map_grid(owners); if none exists, carve a dry landing zone from the biggest empire. */
-  private async findRevivalSpot(): Promise<{ x: number; y: number; carvedFrom?: string }> {
+  /**
+   * Find an unowned dry land tile farthest from all existing cities so founders
+   * never walk into an existing empire. If no unowned land remains, collapse an
+   * outer city of the biggest empire to free real unclaimed territory.
+   */
+  private async findRevivalSpot(): Promise<{ x: number; y: number; carvedFrom?: string } | null> {
     try {
-      const grid = await this.wb.callTool<{
-        rows?: string[];
-        tiles_per_cell?: number;
-        legend?: Record<string, string>;
-      }>("map_grid", { layer: "owners" });
+      const [grid, cities] = await Promise.all([
+        this.wb.callTool<{
+          rows?: string[];
+          tiles_per_cell?: number;
+          legend?: Record<string, string>;
+        }>("map_grid", { layer: "owners" }),
+        this.wb.listCities().catch(() => [] as WbCity[]),
+      ]);
 
       const rows = grid.rows ?? [];
       const cellSize = grid.tiles_per_cell ?? 8;
       if (rows.length > 0) {
         const numRows = rows.length;
         const numCols = rows[0].length;
-        const unclaimed: Array<{ x: number; y: number; freeNeighbors: number }> = [];
+        const unclaimed: Array<{ x: number; y: number; minCityDist: number }> = [];
 
         for (let r = 1; r < numRows - 1; r++) {
           for (let c = 1; c < numCols - 1; c++) {
             if (rows[r][c] === ".") {
-              let freeNeighbors = 0;
-              for (let dr = -1; dr <= 1; dr++) {
-                for (let dc = -1; dc <= 1; dc++) {
-                  if (rows[r + dr]?.[c + dc] === ".") freeNeighbors++;
+              const x = c * cellSize + Math.floor(cellSize / 2);
+              const y = (numRows - 1 - r) * cellSize + Math.floor(cellSize / 2);
+              let minCityDist = 9999;
+              for (const city of cities) {
+                if (typeof city.x === "number" && typeof city.y === "number") {
+                  const d = Math.hypot(x - city.x, y - city.y);
+                  if (d < minCityDist) minCityDist = d;
                 }
               }
-              if (freeNeighbors >= 4) {
-                unclaimed.push({
-                  x: c * cellSize + Math.floor(cellSize / 2),
-                  y: (numRows - 1 - r) * cellSize + Math.floor(cellSize / 2),
-                  freeNeighbors,
-                });
-              }
+              unclaimed.push({ x, y, minCityDist });
             }
           }
         }
 
-        // Prefer wide open unclaimed land first so founders aren't immediately killed by neighbors
-        unclaimed.sort((a, b) => b.freeNeighbors - a.freeNeighbors);
-        for (const cand of unclaimed.slice(0, 10)) {
-          const dry = await this.findDryTile(cand.x, cand.y);
+        // Sort unclaimed cells farthest from every existing city so founders don't join an existing empire
+        unclaimed.sort((a, b) => b.minCityDist - a.minCityDist);
+        for (const cand of unclaimed.slice(0, 14)) {
+          if (cand.minCityDist < 16) break;
+          const dry = await this.findDryTile(cand.x, cand.y, true);
           if (dry) return dry;
         }
 
-        // Not enough open free land — carve a 16-tile beachhead from the biggest empire's outer edge!
+        // No spacious unowned land far from cities — collapse an outermost non-capital city of the biggest empire
         const biggest = [...this.state.kingdoms].sort((a, b) => b.population - a.population)[0];
-        if (biggest && grid.legend) {
-          const letter = Object.entries(grid.legend).find(([, name]) => name === biggest.name)?.[0];
-          if (letter) {
-            const empireCells: Array<{ x: number; y: number }> = [];
-            for (let r = 1; r < numRows - 1; r++) {
-              for (let c = 1; c < numCols - 1; c++) {
-                if (rows[r][c] === letter) {
-                  empireCells.push({
-                    x: c * cellSize + Math.floor(cellSize / 2),
-                    y: (numRows - 1 - r) * cellSize + Math.floor(cellSize / 2),
-                  });
-                }
-              }
+        if (biggest) {
+          const empireCities = cities.filter(
+            (c) => c.kingdom === biggest.name && typeof c.x === "number" && typeof c.y === "number",
+          );
+          const nonCapitals = empireCities.filter((c) => !c.capital);
+          const candidates = nonCapitals.length > 0 ? nonCapitals : empireCities;
+          if (candidates.length > 0) {
+            const capX = biggest.capital_x ?? 64;
+            const capY = biggest.capital_y ?? 64;
+            candidates.sort(
+              (a, b) =>
+                Math.hypot((b.x ?? 0) - capX, (b.y ?? 0) - capY) -
+                Math.hypot((a.x ?? 0) - capX, (a.y ?? 0) - capY),
+            );
+            const targetCity = candidates[0];
+            const tx = Math.round(targetCity.x!);
+            const ty = Math.round(targetCity.y!);
+            try {
+              // Erase the outer city's population & buildings so WorldBox unclaims its entire zone
+              await this.wb.usePower("life_eraser", tx, ty, { radius: 22 });
+              await this.wb.usePower("demolish", tx, ty, { radius: 22 });
+            } catch {
+              // Non-fatal
             }
-            if (empireCells.length > 0) {
-              const capX = biggest.capital_x ?? 64;
-              const capY = biggest.capital_y ?? 64;
-              empireCells.sort((a, b) => Math.hypot(b.x - capX, b.y - capY) - Math.hypot(a.x - capX, a.y - capY));
-              for (const cand of empireCells.slice(0, 12)) {
-                const dry = await this.findDryTile(cand.x, cand.y);
-                if (!dry) continue;
-                try {
-                  await this.wb.usePower("demolish", dry.x, dry.y, { radius: 16 });
-                  await this.wb.usePower("life_eraser", dry.x, dry.y, { radius: 16 });
-                } catch {
-                  // Non-fatal
-                }
-                const sp = this.kingdomSpeciesCache.get(biggest.id);
-                return {
-                  x: dry.x,
-                  y: dry.y,
-                  carvedFrom: sp ? (SPECIES_LABELS[sp] ?? biggest.name) : biggest.name,
-                };
-              }
-            }
+            const dry = await this.findDryTile(tx, ty, false);
+            const sp = this.kingdomSpeciesCache.get(biggest.id);
+            return {
+              x: dry?.x ?? tx,
+              y: dry?.y ?? ty,
+              carvedFrom: sp ? (SPECIES_LABELS[sp] ?? biggest.name) : biggest.name,
+            };
           }
         }
       }
     } catch {
-      // Fallback below
+      // Fallback
     }
-    const fallbackDry = await this.findDryTile(64, 64);
-    return fallbackDry ?? { x: 64, y: 64 };
+    return null;
   }
 
   /** Seed 4 distinct NPC civilizations (Human, Elf, Orc, Dwarf) on land tiles across the map. */

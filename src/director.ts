@@ -30,13 +30,10 @@ const SPECIES_LABELS: Record<string, string> = {
   dwarf: "Dwarves",
 };
 const ERA_GENERATORS: Array<{ template: string; label: string }> = [
-  { template: "continent", label: "Grand Continent" },
-  { template: "donut", label: "Ring World" },
-  { template: "dormant_volcano", label: "Volcano Island" },
-  { template: "islands", label: "Archipelago" },
-  { template: "chaos_pearl", label: "Chaos Pearl" },
-  { template: "anthill", label: "Anthill Maze" },
-  { template: "cheese", label: "Crater World" },
+  { template: "four_continents", label: "Four Continents" },
+  { template: "ring_world", label: "Ring World" },
+  { template: "twin_continents", label: "Twin Continents" },
+  { template: "grand_pangaea", label: "Grand Pangaea" },
 ];
 
 const HERO_TRAITS = ["blessed", "strong", "agile", "tough", "giant", "fast", "regeneration"];
@@ -627,6 +624,13 @@ export class LiveDirector {
 
     if (this.wb.connected) {
       try {
+        // Always exit World Borders Overview before zooming in on a disaster!
+        if (this.overviewUntil > 0) {
+          this.overviewUntil = 0;
+        }
+        await this.wb.callTool("set_map_mode", { mode: "none" });
+        await this.wb.callTool("ui_set", { nameplates: false });
+
         const target = await this.pickSpawnLocation();
         this.state.lastDisaster = {
           id: winner.id,
@@ -635,16 +639,18 @@ export class LiveDirector {
           y: target.y,
           at: Date.now(),
         };
+        this.trackedTopHeroId = null;
+        this.lastBattleFocusAt = Date.now();
         await this.wb.cameraFollow();
-        await this.wb.cameraGoto(target.x, target.y, 44, 0.8);
-        this.state.cameraFocusLabel = `${winner.emoji} Event: ${winner.label}`;
+        await this.wb.cameraGoto(target.x, target.y, 38, 0.8);
+        this.state.cameraFocusLabel = `Event: ${winner.label}`;
 
         switch (winner.id) {
           case "meteorite":
             await this.wb.usePower("meteorite", target.x, target.y);
             break;
           case "tornado":
-            await this.wb.triggerDisaster("tornado");
+            await this.wb.usePower("tornado", target.x, target.y);
             break;
           case "mad_thoughts":
             await this.wb.usePower("madness", target.x, target.y, { radius: 8 });
@@ -890,9 +896,12 @@ export class LiveDirector {
   }
 
   /**
-   * Satisfying New Era World Generator:
-   * Rotates through interesting map templates (Continent, Ring World, Volcano, Archipelago, Chaos Pearl, etc.),
-   * sweeps the camera as the fresh world is built, and drops all 4 species in distinct corners with blessing sparkles.
+   * Dramatic End-of-Era Apocalypse + Live-Drawn World Rebuild ON THE SAME MAP:
+   * Never calls generate_world (so 9:16 vertical window never resets and there's zero loading screen!).
+   * 1. Runs an intense ~18s multi-stage apocalypse wiping out the entire world & population to 0.
+   * 2. Sinks the ruins into a clean deep-blue ocean canvas.
+   * 3. Draws a brand-new sculpted world LIVE on camera (islands, biomes, forests, ores).
+   * 4. Drops 12 blessed founders per species on 4 well-separated homelands with a 120s defensive shield.
    */
   async startNewEra(templateOverride?: string): Promise<{ era: number; template: string; label: string }> {
     if (!this.wb.connected && !(await this.wb.ping())) {
@@ -906,6 +915,7 @@ export class LiveDirector {
         }
       : ERA_GENERATORS[this.eraNumber % ERA_GENERATORS.length];
 
+    const endingEra = this.eraNumber;
     this.eraNumber++;
     this.eraMapLabel = picked.label;
     this.eraStartedAt = Date.now();
@@ -917,6 +927,7 @@ export class LiveDirector {
     this.kingdomShieldUntil.clear();
     this.attackerCooldownUntil.clear();
     this.trackedWars.clear();
+    this.trackedTopHeroId = null;
     this.state.viewers.clear();
     this.state.respawnCooldowns.clear();
     this.state.spotlightQueue = [];
@@ -924,128 +935,292 @@ export class LiveDirector {
     this.state.gravestones = [];
     this.overviewUntil = 0;
 
-    this.state.cameraFocusLabel = `APOCALYPSE · ENDING ERA #${this.eraNumber - 1}`;
-    this.hooks.onAlert(
-      this.state.makeAlert(
-        "death",
-        `THE END OF ERA #${this.eraNumber - 1}!`,
-        "Apocalypse unleashed before forging the next world...",
-        "#d93b3b",
-        5500,
-      ),
-    );
-    this.emitState();
-
-    // Zoom out so viewers watch the satisfying world-ending apocalypse sequence!
+    // Keep 9:16 vertical window & clean full-world view
+    await this.ensureVerticalWindow();
     await this.wb.cameraFollow();
     await this.wb.callTool("set_map_mode", { mode: "none" });
     await this.wb.callTool("ui_set", { visible: false });
-    await this.wb.cameraGoto(128, 128, 195, 0.7);
+    await this.wb.cameraGoto(128, 128, 210, 0.8);
+
+    // STAGE A: Intense ~18s Multi-Stage Apocalypse wiping out the whole world & population
+    this.state.cameraFocusLabel = `APOCALYPSE · ENDING ERA #${endingEra}`;
+    this.hooks.onAlert(
+      this.state.makeAlert(
+        "death",
+        `THE END OF ERA #${endingEra}!`,
+        "Total Apocalypse unleashed — the entire world will be wiped out!",
+        "#d93b3b",
+        6500,
+      ),
+    );
+    this.emitState();
     await this.runApocalypseFinale();
 
-    this.state.cameraFocusLabel = `FORGING ERA #${this.eraNumber} · ${picked.label.toUpperCase()}`;
+    // STAGE B: Live-Drawn World Generation right on the same map!
+    this.state.cameraFocusLabel = `DRAWING ERA #${this.eraNumber} · ${picked.label.toUpperCase()}`;
     this.hooks.onAlert(
       this.state.makeAlert(
         "info",
-        `ERA #${this.eraNumber}: ${picked.label.toUpperCase()}`,
-        "Forging a brand-new world — get ready to !join 1-4!",
+        `CREATING ERA #${this.eraNumber}: ${picked.label.toUpperCase()}`,
+        "Watch the new world rise from the ocean — get ready to !join 1-4!",
         "#f4c542",
-        5000,
+        6000,
       ),
     );
     this.emitState();
 
-    // Generate the fresh map right after the apocalypse!
-    await this.wb.callTool("generate_world", { template: picked.template, size: "standard" }, 30_000);
-    await this.wb.callTool("close_windows");
-    await this.wb.callTool("ui_set", { visible: false });
+    const homelands = await this.drawWorldLive(picked.template);
+
+    // Re-apply Eternal 4-Species laws & speed
+    this.rulesApplied = false;
+    await this.applyEternalWorldRules();
     await this.wb.callTool("set_speed", { id: "x2" });
     await this.wb.pause(false);
 
-    // Re-apply Eternal 4-Species laws on the new world
-    this.rulesApplied = false;
-    await this.applyEternalWorldRules();
-
-    // Sweeping zoomed-out reveal of the freshly forged map
-    await this.wb.cameraGoto(128, 128, 210, 0.8);
-    await new Promise((r) => setTimeout(r, 1500));
-
-    // Animated founding sequence: glide to 4 dry buildable quadrants & drop each species with a blessing sparkle
-    const quadrants = await this.findBuildableQuadrants();
+    // STAGE C: Strong 4-Kingdom Founding on 4 well-separated lush homelands
     for (let i = 0; i < DEFAULT_SPECIES.length; i++) {
       const sp = DEFAULT_SPECIES[i];
-      const spot = quadrants[i];
+      const spot = homelands[i];
       if (!spot) continue;
       const label = SPECIES_LABELS[sp] ?? sp;
       this.state.cameraFocusLabel = `FOUNDING · ${label.toUpperCase()}`;
       this.emitState();
       await this.wb.cameraGoto(spot.x, spot.y, 44, 0.7);
-      // Drop 2 founders first so they light ONE single bonfire, then add 10 citizens right on that town
+      // Drop 2 founders first so they light ONE bonfire, then add 10 blessed citizens right on that town
       await this.wb.spawnUnit(sp, spot.x, spot.y, 2);
-      await new Promise((r) => setTimeout(r, 1500));
+      await new Promise((r) => setTimeout(r, 1300));
       await this.wb.spawnUnit(sp, spot.x, spot.y, 10);
       try {
-        await this.wb.usePower("blessing", spot.x, spot.y, { radius: 5 });
+        await this.wb.usePower("blessing", spot.x, spot.y, { radius: 8 });
       } catch {
         // Non-fatal
       }
-      await new Promise((r) => setTimeout(r, 600));
+      await new Promise((r) => setTimeout(r, 500));
     }
 
-    // Final pull-out to show all 4 new kingdoms lighting their bonfires
+    await this.ensureVerticalWindow();
     this.state.addFeed("world", `Era #${this.eraNumber} (${picked.label}) began! Type !join 1-4!`);
-    await this.showWorldOverview(5);
+    await this.showWorldOverview(6);
     return { era: this.eraNumber, template: picked.template, label: picked.label };
   }
 
-  /** Run a rotating, visually satisfying ~6s world-ending apocalypse before rebuilding the next Era. */
+  /**
+   * Intense ~18s multi-stage world-ending apocalypse:
+   * 1) Sky Falls (lava clouds + earthquakes + meteor barrage)
+   * 2) Lava & Napalm Inferno sweeping the continent
+   * 3) Tsar Bomba + Antimatter obliteration
+   * 4) The Great Flood: erase every last survivor & sink the ruins into clean deep ocean
+   */
   private async runApocalypseFinale(): Promise<void> {
-    const finales = ["lava_meteors", "tsar_antimatter", "quake_lightning"] as const;
-    const chosen = finales[this.eraNumber % finales.length];
     try {
       await this.wb.callTool("set_speed", { id: "x2" });
       await this.wb.pause(false);
 
-      if (chosen === "lava_meteors") {
-        this.state.addFeed("disaster", "APOCALYPSE: Rising Lava & Meteor Storm!");
-        // Animated lava rivers sweeping across the continent + meteor barrage
-        await this.wb.usePower("lava", 60, 60, { x2: 196, y2: 196, brush: "circ_10", duration: 1.8 });
-        await this.wb.usePower("lava", 196, 60, { x2: 60, y2: 196, brush: "circ_10", duration: 1.5 });
-        for (const [mx, my] of [
-          [90, 90],
-          [166, 90],
-          [90, 166],
-          [166, 166],
-          [128, 128],
-        ]) {
-          await this.wb.usePower("meteorite", mx, my);
-          await new Promise((r) => setTimeout(r, 320));
-        }
-        await new Promise((r) => setTimeout(r, 1400));
-      } else if (chosen === "tsar_antimatter") {
-        this.state.addFeed("disaster", "APOCALYPSE: Tsar Bomba & Antimatter Obliteration!");
-        for (const [bx, by] of [
-          [84, 84],
-          [172, 84],
-          [84, 172],
-          [172, 172],
-        ]) {
-          await this.wb.usePower("czar_bomba", bx, by);
-          await new Promise((r) => setTimeout(r, 550));
-        }
-        await this.wb.usePower("antimatter_bomb", 128, 128);
-        await new Promise((r) => setTimeout(r, 2200));
-      } else {
-        this.state.addFeed("disaster", "APOCALYPSE: Cataclysmic Quake & Napalm Storm!");
-        await this.wb.usePower("earthquake", 90, 128);
-        await this.wb.usePower("earthquake", 166, 128);
-        await this.wb.usePower("napalm_bomb", 80, 80, { x2: 176, y2: 176, spacing: 24, duration: 1.6 });
-        await this.wb.usePower("czar_bomba", 128, 128);
-        await new Promise((r) => setTimeout(r, 2200));
+      // Phase 1: The Sky Falls (4s)
+      this.state.addFeed("disaster", "STAGE 1: Earthquakes & Meteor Barrage!");
+      await this.wb.usePower("cloud_lava", 80, 175, { x2: 180, y2: 175, spacing: 35, duration: 0.8 });
+      await this.wb.usePower("earthquake", 88, 128);
+      await this.wb.usePower("earthquake", 168, 128);
+      for (const [mx, my] of [
+        [72, 184],
+        [184, 184],
+        [72, 72],
+        [184, 72],
+        [128, 160],
+        [128, 96],
+        [128, 128],
+      ]) {
+        await this.wb.usePower("meteorite", mx, my);
+        await new Promise((r) => setTimeout(r, 350));
       }
+
+      // Phase 2: Rising Lava & Napalm Inferno (4.5s)
+      this.state.addFeed("disaster", "STAGE 2: Rising Lava & Napalm Inferno!");
+      await this.wb.usePower("lava", 40, 40, { x2: 216, y2: 216, brush: "circ_15", duration: 1.8 });
+      await this.wb.usePower("lava", 216, 40, { x2: 40, y2: 216, brush: "circ_15", duration: 1.6 });
+      await this.wb.usePower("napalm_bomb", 56, 128, { x2: 200, y2: 128, spacing: 28, duration: 1.0 });
+
+      // Phase 3: Nuclear & Antimatter Obliteration (5.5s)
+      this.state.addFeed("disaster", "STAGE 3: Tsar Bomba & Antimatter Obliteration!");
+      for (const [bx, by] of [
+        [72, 184],
+        [184, 184],
+        [72, 72],
+        [184, 72],
+        [128, 128],
+      ]) {
+        await this.wb.usePower("czar_bomba", bx, by);
+        await new Promise((r) => setTimeout(r, 600));
+      }
+      await this.wb.usePower("antimatter_bomb", 96, 128);
+      await new Promise((r) => setTimeout(r, 450));
+      await this.wb.usePower("antimatter_bomb", 160, 128);
+      await new Promise((r) => setTimeout(r, 1500));
+
+      // Phase 4: The Great Flood — wipe out 100% of remaining population & sink entire map to deep ocean (4s)
+      this.state.addFeed("disaster", "STAGE 4: The Great Flood — World Wiped Clean!");
+      for (const [ex, ey] of [
+        [64, 64],
+        [192, 64],
+        [64, 192],
+        [192, 192],
+        [128, 128],
+      ]) {
+        await this.wb.usePower("life_eraser", ex, ey, { brush: "circ_70" });
+        await this.wb.usePower("demolish", ex, ey, { brush: "circ_70" });
+      }
+      // Animated ocean sweep from top to bottom so viewers watch the ruins sink cleanly
+      for (const rowY of [224, 160, 96, 32]) {
+        await this.wb.usePower("tile_deep_ocean", 20, rowY, {
+          x2: 236,
+          y2: rowY,
+          brush: "circ_30",
+          spacing: 28,
+          duration: 0.55,
+        });
+      }
+      await new Promise((r) => setTimeout(r, 700));
     } catch (err) {
       console.warn("[Director] Apocalypse finale warning:", err instanceof Error ? err.message : err);
     }
+  }
+
+  /**
+   * Draw a brand-new sculpted world LIVE on the ocean canvas using animated brush strokes.
+   * Returns the 4 guaranteed dry, lush homeland coordinates for Humans, Elves, Orcs, Dwarves.
+   */
+  private async drawWorldLive(layout: string): Promise<Array<{ x: number; y: number }>> {
+    const biomes = ["seeds_grass", "seeds_enchanted", "seeds_savanna", "seeds_maple"];
+    let homelands: Array<{ x: number; y: number }> = [
+      { x: 74, y: 182 },
+      { x: 182, y: 182 },
+      { x: 74, y: 74 },
+      { x: 182, y: 74 },
+    ];
+
+    try {
+      if (layout === "ring_world") {
+        homelands = [
+          { x: 128, y: 196 },
+          { x: 196, y: 128 },
+          { x: 128, y: 60 },
+          { x: 60, y: 128 },
+        ];
+        // Draw circular ring of shallow water -> sand -> lush soil in 12 segments
+        const ringPts: Array<{ x: number; y: number }> = [];
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          ringPts.push({
+            x: Math.round(128 + Math.cos(a) * 68),
+            y: Math.round(128 + Math.sin(a) * 68),
+          });
+        }
+        for (const p of ringPts) {
+          await this.wb.usePower("tile_shallow_waters", p.x, p.y, { brush: "circ_30" });
+          await new Promise((r) => setTimeout(r, 90));
+        }
+        for (const p of ringPts) {
+          await this.wb.usePower("tile_sand", p.x, p.y, { brush: "circ_20" });
+          await new Promise((r) => setTimeout(r, 80));
+        }
+        for (const p of ringPts) {
+          await this.wb.usePower("tile_soil", p.x, p.y, { brush: "circ_15" });
+          await new Promise((r) => setTimeout(r, 80));
+        }
+        // Central jewel mountain island
+        await this.wb.usePower("tile_sand", 128, 128, { brush: "circ_15" });
+        await this.wb.usePower("tile_mountains", 128, 128, { brush: "circ_8" });
+      } else if (layout === "twin_continents") {
+        homelands = [
+          { x: 68, y: 176 },
+          { x: 188, y: 176 },
+          { x: 68, y: 80 },
+          { x: 188, y: 80 },
+        ];
+        // Draw West Continent & East Continent top-to-bottom
+        await this.wb.usePower("tile_shallow_waters", 68, 200, { x2: 68, y2: 56, brush: "circ_30", spacing: 20, duration: 1.0 });
+        await this.wb.usePower("tile_shallow_waters", 188, 200, { x2: 188, y2: 56, brush: "circ_30", spacing: 20, duration: 1.0 });
+        await this.wb.usePower("tile_sand", 68, 196, { x2: 68, y2: 60, brush: "circ_30", spacing: 18, duration: 0.9 });
+        await this.wb.usePower("tile_sand", 188, 196, { x2: 188, y2: 60, brush: "circ_30", spacing: 18, duration: 0.9 });
+        await this.wb.usePower("tile_soil", 68, 192, { x2: 68, y2: 64, brush: "circ_20", spacing: 16, duration: 0.9 });
+        await this.wb.usePower("tile_soil", 188, 192, { x2: 188, y2: 64, brush: "circ_20", spacing: 16, duration: 0.9 });
+        await this.wb.usePower("tile_hills", 68, 128, { brush: "circ_10" });
+        await this.wb.usePower("tile_hills", 188, 128, { brush: "circ_10" });
+      } else if (layout === "grand_pangaea") {
+        homelands = [
+          { x: 78, y: 178 },
+          { x: 178, y: 178 },
+          { x: 78, y: 78 },
+          { x: 178, y: 78 },
+        ];
+        // Sculpt giant central supercontinent
+        await this.wb.usePower("tile_shallow_waters", 128, 128, { brush: "circ_70" });
+        await new Promise((r) => setTimeout(r, 350));
+        for (const [lx, ly] of [
+          [82, 174],
+          [174, 174],
+          [82, 82],
+          [174, 82],
+          [128, 128],
+        ]) {
+          await this.wb.usePower("tile_sand", lx, ly, { brush: "circ_30" });
+          await new Promise((r) => setTimeout(r, 220));
+        }
+        for (const [lx, ly] of [
+          [82, 174],
+          [174, 174],
+          [82, 82],
+          [174, 82],
+          [128, 128],
+        ]) {
+          await this.wb.usePower("tile_soil", lx, ly, { brush: "circ_30" });
+          await new Promise((r) => setTimeout(r, 220));
+        }
+        await this.wb.usePower("tile_high_soil", 128, 128, { brush: "circ_20" });
+        await this.wb.usePower("tile_mountains", 104, 104, { x2: 152, y2: 152, brush: "circ_6", spacing: 8, duration: 0.9 });
+      } else {
+        // Default: Four Continents (4 sculpted islands + shallow-water crossings)
+        homelands = [
+          { x: 74, y: 182 },
+          { x: 182, y: 182 },
+          { x: 74, y: 74 },
+          { x: 182, y: 74 },
+        ];
+        for (const h of homelands) {
+          await this.wb.usePower("tile_shallow_waters", h.x, h.y, { brush: "circ_30" });
+          await new Promise((r) => setTimeout(r, 220));
+        }
+        for (const h of homelands) {
+          await this.wb.usePower("tile_sand", h.x, h.y, { brush: "circ_30" });
+          await new Promise((r) => setTimeout(r, 220));
+        }
+        for (const h of homelands) {
+          await this.wb.usePower("tile_soil", h.x, h.y, { brush: "circ_20" });
+          await this.wb.usePower("tile_high_soil", h.x, h.y, { brush: "circ_12" });
+          await new Promise((r) => setTimeout(r, 240));
+        }
+        // Tiny central battle island
+        await this.wb.usePower("tile_sand", 128, 128, { brush: "circ_15" });
+        await this.wb.usePower("tile_soil", 128, 128, { brush: "circ_10" });
+      }
+
+      // Paint 4 distinct lush biomes + forests + stone/gold resources on each homeland
+      for (let i = 0; i < homelands.length; i++) {
+        const h = homelands[i];
+        await this.wb.usePower(biomes[i % biomes.length], h.x, h.y, { brush: "circ_20" });
+        await this.wb.usePower("fertilizer_trees", h.x, h.y, { brush: "circ_15" });
+        await this.wb.usePower("stone", h.x + 6, h.y + 4, { brush: "circ_4" });
+        await this.wb.usePower("gold", h.x - 6, h.y - 4, { brush: "circ_3" });
+        await new Promise((r) => setTimeout(r, 260));
+      }
+      // Refreshing rain over the new world
+      await this.wb.usePower("rain", 60, 128, { x2: 196, y2: 128, brush: "circ_20", duration: 0.9 });
+      await new Promise((r) => setTimeout(r, 500));
+    } catch (err) {
+      console.warn("[Director] Live world drawing warning:", err instanceof Error ? err.message : err);
+    }
+
+    return homelands;
   }
 
   /** Find 4 separated dry buildable soil spots across the 4 map quadrants for fresh Era founding. */
@@ -1420,6 +1595,9 @@ export class LiveDirector {
       };
       this.state.cameraFocusLabel = `Death Cam · ${hero.username} (${cause})`;
       try {
+        if (this.overviewUntil > 0) this.overviewUntil = 0;
+        await this.wb.callTool("set_map_mode", { mode: "none" });
+        await this.wb.callTool("ui_set", { nameplates: false });
         await this.wb.cameraFollow();
         await this.wb.cameraGoto(hero.x, hero.y, 26, 0.5);
       } catch {

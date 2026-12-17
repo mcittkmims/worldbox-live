@@ -786,25 +786,39 @@ export class LiveDirector {
       return;
     }
 
-    // Require the Era to have lasted >= 90s and had at least 2 competing species before declaring conquest
+    // Require the Era to have lasted >= 45s and had at least 2 competing species before declaring victory/extinction
     const elapsed = Date.now() - this.eraStartedAt;
-    if (this.eraHadMultipleSpecies && activeSpecies.size === 1 && elapsed >= 90_000) {
-      const winnerSp = [...activeSpecies][0];
-      const winnerLabel = SPECIES_LABELS[winnerSp] ?? winnerSp;
-      const newWins = (this.speciesWins.get(winnerSp) ?? 0) + 1;
-      this.speciesWins.set(winnerSp, newWins);
-
+    if (this.eraHadMultipleSpecies && activeSpecies.size <= 1 && elapsed >= 45_000) {
       this.eraResetting = true;
-      this.state.addFeed("king", `ERA #${this.eraNumber} WINNER: ${winnerLabel.toUpperCase()} (${newWins}W)!`);
-      this.hooks.onAlert(
-        this.state.makeAlert(
-          "info",
-          `ERA #${this.eraNumber} WINNER: ${winnerLabel.toUpperCase()}!`,
-          `${winnerLabel} conquered the world! New Era begins in 10 seconds...`,
-          "#f4c542",
-          9500,
-        ),
-      );
+
+      if (activeSpecies.size === 1) {
+        const winnerSp = [...activeSpecies][0];
+        const winnerLabel = SPECIES_LABELS[winnerSp] ?? winnerSp;
+        const newWins = (this.speciesWins.get(winnerSp) ?? 0) + 1;
+        this.speciesWins.set(winnerSp, newWins);
+
+        this.state.addFeed("king", `ERA #${this.eraNumber} WINNER: ${winnerLabel.toUpperCase()} (${newWins}W)!`);
+        this.hooks.onAlert(
+          this.state.makeAlert(
+            "info",
+            `ERA #${this.eraNumber} WINNER: ${winnerLabel.toUpperCase()}!`,
+            `${winnerLabel} survived & won Era #${this.eraNumber}! Apocalypse in 10s...`,
+            "#f4c542",
+            9500,
+          ),
+        );
+      } else {
+        this.state.addFeed("death", `ERA #${this.eraNumber}: TOTAL EXTINCTION — NO SURVIVORS!`);
+        this.hooks.onAlert(
+          this.state.makeAlert(
+            "death",
+            `ERA #${this.eraNumber}: TOTAL EXTINCTION!`,
+            "Every species perished! Forging a brand-new world in 10s...",
+            "#d93b3b",
+            9500,
+          ),
+        );
+      }
 
       await this.showWorldOverview(10);
       setTimeout(() => {

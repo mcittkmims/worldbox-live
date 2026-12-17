@@ -61,6 +61,10 @@ export class LiveDirector {
   private kingdomSpeciesCache = new Map<string, string>();
   private speciesPopulations = new Map<string, number>();
   private lastSpeciesReviveAt = new Map<string, number>();
+  private knownKingdomIds = new Set<string>();
+  private kingdomShieldUntil = new Map<string, number>();
+  private attackerCooldownUntil = new Map<string, number>();
+  private trackedWars = new Map<string, { attackers: string[]; defenders: string[] }>();
   private rulesApplied = false;
   private initialScanDone = false;
 
@@ -420,12 +424,21 @@ export class LiveDirector {
 
       try {
         this.state.kingdoms = await this.wb.listKingdoms();
+        const nowTs = Date.now();
         for (const k of this.state.kingdoms) {
+          if (!this.knownKingdomIds.has(k.id)) {
+            this.knownKingdomIds.add(k.id);
+            // Newly founded kingdoms (after initial startup scan) get a 120s defensive shield
+            if (this.initialScanDone) {
+              this.kingdomShieldUntil.set(k.id, nowTs + 120_000);
+            }
+          }
           if (!this.kingdomSpeciesCache.has(k.id) && k.capital_x !== undefined && k.capital_y !== undefined) {
             const sp = await this.detectSpeciesAt(k.capital_x, k.capital_y);
             if (sp) this.kingdomSpeciesCache.set(k.id, sp);
           }
         }
+        await this.enforceWarRules();
         if (this.initialScanDone) {
           await this.ensureAllSpeciesSurvive();
         } else {
@@ -661,6 +674,75 @@ export class LiveDirector {
       console.log("[Director] Applied Eternal 4-Species world laws (wars & occupation allowed, no rebellions).");
     } catch (err) {
       console.warn("[Director] Could not apply world laws:", err instanceof Error ? err.message : err);
+    }
+  }
+
+  /**
+   * Enforce two anti-snowball war rules:
+   * 1. New Kingdom Shield (120s): newly founded kingdoms cannot be attacked (can still attack if they want).
+   * 2. Attacker Cooldown (180s): after a war ends, its attackers cannot declare a new war for 3 minutes
+   *    (but can still be attacked by others).
+   */
+  private async enforceWarRules(): Promise<void> {
+    try {
+      const wars = await this.wb.callTool<
+        Array<{ id: string; name: string; attackers?: string[]; defenders?: string[] }>
+      >("list_wars");
+      const now = Date.now();
+      const nameToId = new Map(this.state.kingdoms.map((k) => [k.name, k.id]));
+      const currentIds = new Set<string>();
+
+      for (const war of wars ?? []) {
+        currentIds.add(war.id);
+        const attackers = war.attackers ?? [];
+        const defenders = war.defenders ?? [];
+        this.trackedWars.set(war.id, { attackers, defenders });
+
+        // Check if any defender is under New Kingdom Shield OR any attacker is on Attacker Cooldown
+        const shieldedDefender = defenders.find((name) => {
+          const id = nameToId.get(name);
+          return id ? (this.kingdomShieldUntil.get(id) ?? 0) > now : false;
+        });
+
+        const coolingAttacker = attackers.find((name) => {
+          const id = nameToId.get(name);
+          return id ? (this.attackerCooldownUntil.get(id) ?? 0) > now : false;
+        });
+
+        if (shieldedDefender || coolingAttacker) {
+          const atkId = nameToId.get(attackers[0] ?? "");
+          const defId = nameToId.get(defenders[0] ?? "");
+          if (atkId && defId) {
+            try {
+              await this.wb.callTool("diplomacy", {
+                action: "end_war",
+                kingdom: atkId,
+                other: defId,
+              });
+              console.log(
+                `[Director] Cancelled war "${war.name}" (${shieldedDefender ? `shielded defender: ${shieldedDefender}` : `attacker cooldown: ${coolingAttacker}`})`,
+              );
+            } catch {
+              // Non-fatal
+            }
+          }
+        }
+      }
+
+      // Any war that just ended puts its attackers on a 180s attack cooldown
+      for (const [warId, info] of this.trackedWars.entries()) {
+        if (!currentIds.has(warId)) {
+          this.trackedWars.delete(warId);
+          for (const atkName of info.attackers) {
+            const id = nameToId.get(atkName);
+            if (id) {
+              this.attackerCooldownUntil.set(id, now + 180_000);
+            }
+          }
+        }
+      }
+    } catch {
+      // Non-fatal
     }
   }
 
@@ -1106,10 +1188,10 @@ export class LiveDirector {
       }));
 
     // Always emit the 4 fixed species slots (1=Humans, 2=Elves, 3=Orcs, 4=Dwarves)
+    // Show ONLY independent kingdom population (not citizens absorbed inside another empire)
     const kingdoms = DEFAULT_SPECIES.map((sp) => {
       const matching = this.state.kingdoms.filter((k) => this.kingdomSpeciesCache.get(k.id) === sp);
-      const pop =
-        matching.reduce((sum, k) => sum + k.population, 0) || (this.speciesPopulations.get(sp) ?? 0);
+      const pop = matching.reduce((sum, k) => sum + k.population, 0);
       const warriors = matching.reduce((sum, k) => sum + k.warriors, 0);
       const atWar = matching.some((k) => Boolean(k.wars && k.wars.length > 0));
       return {

@@ -198,7 +198,7 @@ export async function paintWorldLive(wb: WorldBoxClient, layout: string): Promis
       } else if (elev >= 0.32) {
         ch = "w"; // shallow_waters
       } else if (elev >= 0.25) {
-        ch = "c"; // close_ocean
+        ch = "o"; // close_ocean
       }
 
       // Record best flat buildable soil tile near each homeland center
@@ -219,7 +219,7 @@ export async function paintWorldLive(wb: WorldBoxClient, layout: string): Promis
 
   // Paint in 6 smooth tectonic waves so the entire world visibly rises from the ocean!
   const waves: Array<{ legend: Record<string, string>; pauseMs: number }> = [
-    { legend: { c: "close_ocean" }, pauseMs: 450 },
+    { legend: { o: "close_ocean" }, pauseMs: 450 },
     { legend: { w: "shallow_waters" }, pauseMs: 450 },
     { legend: { s: "sand" }, pauseMs: 550 },
     {

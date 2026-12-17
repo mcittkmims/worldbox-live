@@ -850,7 +850,26 @@ export class LiveDirector {
     this.state.gravestones = [];
     this.overviewUntil = 0;
 
-    this.state.cameraFocusLabel = `GENERATING ERA #${this.eraNumber} · ${picked.label.toUpperCase()}`;
+    this.state.cameraFocusLabel = `APOCALYPSE · ENDING ERA #${this.eraNumber - 1}`;
+    this.hooks.onAlert(
+      this.state.makeAlert(
+        "death",
+        `THE END OF ERA #${this.eraNumber - 1}!`,
+        "Apocalypse unleashed before forging the next world...",
+        "#d93b3b",
+        5500,
+      ),
+    );
+    this.emitState();
+
+    // Zoom out so viewers watch the satisfying world-ending apocalypse sequence!
+    await this.wb.cameraFollow();
+    await this.wb.callTool("set_map_mode", { mode: "none" });
+    await this.wb.callTool("ui_set", { visible: false });
+    await this.wb.cameraGoto(128, 128, 195, 0.7);
+    await this.runApocalypseFinale();
+
+    this.state.cameraFocusLabel = `FORGING ERA #${this.eraNumber} · ${picked.label.toUpperCase()}`;
     this.hooks.onAlert(
       this.state.makeAlert(
         "info",
@@ -862,10 +881,7 @@ export class LiveDirector {
     );
     this.emitState();
 
-    // Zoom out so viewers watch the world regenerate cleanly
-    await this.wb.cameraFollow();
-    await this.wb.callTool("set_map_mode", { mode: "none" });
-    await this.wb.callTool("ui_set", { visible: false });
+    // Generate the fresh map right after the apocalypse!
     await this.wb.callTool("generate_world", { template: picked.template, size: "standard" }, 30_000);
     await this.wb.callTool("close_windows");
     await this.wb.callTool("ui_set", { visible: false });
@@ -903,6 +919,56 @@ export class LiveDirector {
     this.state.addFeed("world", `Era #${this.eraNumber} (${picked.label}) began! Type !join 1-4!`);
     await this.showWorldOverview(5);
     return { era: this.eraNumber, template: picked.template, label: picked.label };
+  }
+
+  /** Run a rotating, visually satisfying ~6s world-ending apocalypse before rebuilding the next Era. */
+  private async runApocalypseFinale(): Promise<void> {
+    const finales = ["lava_meteors", "tsar_antimatter", "quake_lightning"] as const;
+    const chosen = finales[this.eraNumber % finales.length];
+    try {
+      await this.wb.callTool("set_speed", { id: "x2" });
+      await this.wb.pause(false);
+
+      if (chosen === "lava_meteors") {
+        this.state.addFeed("disaster", "APOCALYPSE: Rising Lava & Meteor Storm!");
+        // Animated lava rivers sweeping across the continent + meteor barrage
+        await this.wb.usePower("lava", 60, 60, { x2: 196, y2: 196, brush: "circ_10", duration: 1.8 });
+        await this.wb.usePower("lava", 196, 60, { x2: 60, y2: 196, brush: "circ_10", duration: 1.5 });
+        for (const [mx, my] of [
+          [90, 90],
+          [166, 90],
+          [90, 166],
+          [166, 166],
+          [128, 128],
+        ]) {
+          await this.wb.usePower("meteorite", mx, my);
+          await new Promise((r) => setTimeout(r, 320));
+        }
+        await new Promise((r) => setTimeout(r, 1400));
+      } else if (chosen === "tsar_antimatter") {
+        this.state.addFeed("disaster", "APOCALYPSE: Tsar Bomba & Antimatter Obliteration!");
+        for (const [bx, by] of [
+          [84, 84],
+          [172, 84],
+          [84, 172],
+          [172, 172],
+        ]) {
+          await this.wb.usePower("czar_bomba", bx, by);
+          await new Promise((r) => setTimeout(r, 550));
+        }
+        await this.wb.usePower("antimatter_bomb", 128, 128);
+        await new Promise((r) => setTimeout(r, 2200));
+      } else {
+        this.state.addFeed("disaster", "APOCALYPSE: Cataclysmic Quake & Napalm Storm!");
+        await this.wb.usePower("earthquake", 90, 128);
+        await this.wb.usePower("earthquake", 166, 128);
+        await this.wb.usePower("napalm_bomb", 80, 80, { x2: 176, y2: 176, spacing: 24, duration: 1.6 });
+        await this.wb.usePower("czar_bomba", 128, 128);
+        await new Promise((r) => setTimeout(r, 2200));
+      }
+    } catch (err) {
+      console.warn("[Director] Apocalypse finale warning:", err instanceof Error ? err.message : err);
+    }
   }
 
   /** Find 4 separated dry buildable soil spots across the 4 map quadrants for fresh Era founding. */

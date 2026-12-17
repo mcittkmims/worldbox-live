@@ -799,6 +799,7 @@ export class LiveDirector {
       const ty = Math.max(2, Math.round(cy + dy));
       try {
         const t = await this.wb.callTool<{
+          type?: string;
           water?: boolean;
           mountain?: boolean;
           lava?: boolean;
@@ -806,7 +807,11 @@ export class LiveDirector {
           kingdom?: string;
         }>("tile_info", { x: tx, y: ty }, 800);
         if (t.water || t.mountain || t.lava) continue;
-        if (requireUnowned && (t.city || t.kingdom)) continue;
+        if (requireUnowned) {
+          if (t.city || t.kingdom) continue;
+          // Civilizations can only found a kingdom on buildable soil (not sand/snow/stone)
+          if (t.type !== "soil_low" && t.type !== "soil_high") continue;
+        }
         return { x: tx, y: ty };
       } catch {
         // Out of bounds or transient error; try next offset

@@ -11,7 +11,7 @@ export interface OverlayServerHandlers {
   getHealthStatus?: () => unknown;
   getTraitIconPng?: (traitId: string) => Promise<Buffer | null>;
   getUnitSpritePng?: (unitId: string) => Promise<Buffer | null>;
-  getTtsWav?: (clipId: string) => Buffer | null;
+  getTtsClip?: (clipId: string) => { buf: Buffer; mime: string } | null;
 }
 
 export class OverlayServer {
@@ -81,14 +81,14 @@ export class OverlayServer {
 
       if (req.method === "GET" && url.pathname.startsWith("/api/tts/")) {
         const clipId = decodeURIComponent(url.pathname.slice("/api/tts/".length));
-        const wav = handlers.getTtsWav?.(clipId) ?? null;
-        if (!wav) {
+        const clip = handlers.getTtsClip?.(clipId) ?? null;
+        if (!clip) {
           res.writeHead(404);
           res.end();
           return;
         }
-        res.writeHead(200, { "Content-Type": "audio/wav", "Cache-Control": "no-store" });
-        res.end(wav);
+        res.writeHead(200, { "Content-Type": clip.mime, "Cache-Control": "no-store" });
+        res.end(clip.buf);
         return;
       }
 

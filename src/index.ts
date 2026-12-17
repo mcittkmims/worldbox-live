@@ -53,7 +53,7 @@ server = new OverlayServer({
   onChatCommand: (msg) => director.handleChat(msg),
   getYouTubeStatus,
   getHealthStatus: () => watchdog.getHealth(),
-  getTtsWav: (clipId) => tts.getClip(clipId),
+  getTtsClip: (clipId) => tts.getClip(clipId),
   getTraitIconPng: async (traitId) => {
     const cached = traitIconCache.get(traitId);
     if (cached) return cached;

@@ -810,9 +810,10 @@ export class LiveDirector {
     return { message: `Showing world borders overview for ${seconds}s` };
   }
 
-  /** Auto-heal: if WorldBox is ever in fullscreen or landscape, force 9:16 vertical windowed mode & hide HUD. */
+  /** Auto-heal: close any stray in-game popups (e.g. Welcome Back), unpause, and enforce 9:16 vertical windowed mode. */
   private async ensureVerticalWindow(): Promise<void> {
     try {
+      await this.wb.callTool("close_windows", {});
       const win = await this.wb.callTool<{ width?: number; height?: number; fullscreen?: boolean }>("get_window");
       if (win.fullscreen || ((win.width ?? 0) > (win.height ?? 0))) {
         console.log("[Director] WorldBox was not vertical; enforcing 9:16 vertical windowed mode...");
@@ -824,11 +825,12 @@ export class LiveDirector {
     }
   }
 
-  /** Helper: resize WorldBox to 1080x1920 vertical and hide in-game HUD. */
+  /** Helper: close popups, resize WorldBox to 1080x1920 vertical, and hide in-game HUD. */
   async prepVerticalWindow(hideHud = true): Promise<void> {
     if (!this.wb.connected && !(await this.wb.ping())) {
       throw new Error("WorldBox is not connected.");
     }
+    await this.wb.callTool("close_windows", {}).catch(() => {});
     await this.wb.setWindow("vertical");
     await this.wb.uiSet(!hideHud);
     await this.wb.pause(false);
@@ -837,6 +839,7 @@ export class LiveDirector {
   /** Enforce eternal 4-species rules: allow wars & conquest, prevent splinter rebellions, 100 pop cap per city. */
   async applyEternalWorldRules(): Promise<void> {
     try {
+      await this.wb.callTool("close_windows", {}).catch(() => {});
       await this.wb.callTool("set_world_law", { id: "world_law_rebellions", enabled: false });
       await this.wb.callTool("set_world_law", { id: "world_law_border_stealing", enabled: true });
       await this.wb.callTool("set_world_law", { id: "world_law_kingdom_expansion", enabled: true });

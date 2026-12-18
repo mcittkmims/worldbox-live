@@ -527,6 +527,7 @@ export class LiveDirector {
           }
         }
         await this.enforceWarRules();
+        await this.enforceSingleKingdomPerSpecies();
         if (this.initialScanDone) {
           await this.checkEraVictory();
         } else {
@@ -1023,6 +1024,40 @@ export class LiveDirector {
       }
     } catch {
       // Non-fatal
+    }
+  }
+
+  /** Strictly enforce at most 1 kingdom per species: remove any smaller splinter kingdom of the same race. */
+  private async enforceSingleKingdomPerSpecies(): Promise<void> {
+    if (this.eraResetting) return;
+    const bySpecies = new Map<string, typeof this.state.kingdoms>();
+    for (const k of this.state.kingdoms) {
+      const sp = this.kingdomSpeciesCache.get(k.id);
+      if (!sp || !(DEFAULT_SPECIES as readonly string[]).includes(sp)) continue;
+      const list = bySpecies.get(sp) ?? [];
+      list.push(k);
+      bySpecies.set(sp, list);
+    }
+
+    for (const [sp, list] of bySpecies.entries()) {
+      if (list.length <= 1) continue;
+      // Keep the largest kingdom; eliminate any smaller splinter kingdom of the same species
+      list.sort((a, b) => b.population - a.population);
+      const mainK = list[0];
+      for (const splinter of list.slice(1)) {
+        if (splinter.capital_x === undefined || splinter.capital_y === undefined) continue;
+        try {
+          console.log(`[Director] Removing duplicate ${sp} kingdom "${splinter.name}" (keeping "${mainK.name}").`);
+          await this.wb.usePower("life_eraser", splinter.capital_x, splinter.capital_y, { brush: "circ_15" });
+          await this.wb.usePower("demolish", splinter.capital_x, splinter.capital_y, { brush: "circ_15" });
+          // Compensate the main kingdom with a few citizens so the species isn't punished
+          if (mainK.capital_x !== undefined && mainK.capital_y !== undefined) {
+            await this.wb.spawnUnit(sp, mainK.capital_x, mainK.capital_y, Math.min(8, Math.max(2, Math.floor(splinter.population / 4))));
+          }
+        } catch {
+          // Non-fatal
+        }
+      }
     }
   }
 

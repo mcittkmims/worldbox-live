@@ -487,6 +487,35 @@
       z-index: 20;
     }
 
+    .powers-strip {
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-family: "Chakra Petch", sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--stone);
+      text-shadow: 2px 2px 0 var(--ink);
+    }
+
+    .pwr-chip {
+      padding: 2px 10px;
+      background: #1b1612;
+      border: 2px solid var(--ink);
+      box-shadow: inset 1px 1px 0 #3f3328;
+      color: var(--gold-hi);
+      font-family: "Rubik", sans-serif;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+    }
+
+    .pwr-chip.red { color: #ff7b7b; }
+    .pwr-chip.cyan { color: #6ee7f7; }
+
     .bottom-cta {
       padding: 20px 18px;
       display: flex;
@@ -958,11 +987,19 @@
       <div id="poll-grid" class="poll-grid"></div>
     </div>
 
+    <div class="wb-panel powers-strip">
+      <span>SPAWN CHAOS:</span>
+      <span class="pwr-chip red">NUKE</span>
+      <span class="pwr-chip cyan">UFO</span>
+      <span class="pwr-chip red">BOSS</span>
+      <span class="pwr-chip">BANDITS</span>
+      <span class="pwr-chip cyan">FREEZE</span>
+    </div>
+
     <div class="wb-panel-gold bottom-cta">
       <span>TYPE</span>
       <span class="join-cmd-badge">JOIN</span>
-      <span>OR</span>
-      <span class="join-cmd-badge meteor-badge">METEOR</span>
+      <span>TO PLAY</span>
     </div>
   </div>
 

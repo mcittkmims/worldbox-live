@@ -84,7 +84,7 @@ const STATIC_VOICE_FILES: Record<string, string> = {
   "total extinction! every species has perished! forging a brand new world!": "/voice/extinction.mp3",
   "war has been declared!": "/voice/war_declared.mp3",
   "type join in chat right now to drop your own hero into this war!": "/voice/hype_join.mp3",
-  "want to cause chaos? type meteor, lightning, or dragon in chat right now!": "/voice/hype_meteor.mp3",
+  "want to cause chaos? type nuke, ufo, boss, or bandits in chat right now!": "/voice/hype_meteor.mp3",
   "ten seconds until the next disaster! type 1, 2, 3, or 4 to vote!": "/voice/hype_vote10.mp3",
   "massive battle breaking out! look at these armies colliding!": "/voice/hype_battle.mp3",
   "humans are taking over the world! can anyone stop them?": "/voice/hype_humans_lead.mp3",
@@ -294,7 +294,19 @@ export class EventTtsService {
       }
     }
 
-    // 4. Single static or cached clip
+    // 4. Dynamic death split: "<username> has been eliminated!"
+    const deathMatch = /^(.+?)\s+has been eliminated!?$/i.exec(clean);
+    if (deathMatch) {
+      const username = deathMatch[1].trim();
+      const suffixUrl = "/voice/has_fallen.mp3";
+      const suffixDisk = path.resolve(process.cwd(), "overlay", suffixUrl.slice(1));
+      if (fs.existsSync(suffixDisk)) {
+        const nameUrl = await this.synthesize(username);
+        if (nameUrl) return [nameUrl, suffixUrl];
+      }
+    }
+
+    // 5. Single static or cached clip
     const single = await this.synthesize(clean);
     return single ? [single] : null;
   }

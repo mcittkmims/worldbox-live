@@ -180,10 +180,13 @@ export class LiveDirector {
       return this.handleCamCommand(userId, username);
     }
 
-    // Instant Chat God Powers (15s per-user cooldown): meteor | lightning | tornado | dragon | heal
-    const powerMatch = lower.match(/^!?(meteor|lightning|tornado|dragon|heal)$/);
+    // Distinct Instant Chat God Powers (15s per-user cooldown, different from 1-4 disaster votes): nuke | ufo | boss | bandits | freeze
+    const powerMatch = lower.match(/^!?(nuke|ufo|alien|boss|demon|bandits?|freeze|ice)$/);
     if (powerMatch) {
-      return this.handleChatPowerCommand(userId, username, powerMatch[1] as "meteor" | "lightning" | "tornado" | "dragon" | "heal");
+      const raw = powerMatch[1];
+      const normalized: "nuke" | "ufo" | "boss" | "bandits" | "freeze" =
+        raw === "alien" ? "ufo" : raw === "demon" ? "boss" : raw.startsWith("bandit") ? "bandits" : raw === "ice" ? "freeze" : (raw as "nuke" | "ufo" | "boss" | "freeze");
+      return this.handleChatPowerCommand(userId, username, normalized);
     }
 
     return null;
@@ -1754,11 +1757,11 @@ export class LiveDirector {
     return undefined;
   }
 
-  /** Instant viewer-triggered God Power (meteor, lightning, tornado, dragon, heal) with 15s cooldown. */
+  /** Instant viewer-triggered God Power (nuke, ufo, boss, bandits, freeze) — distinct from 1-4 disaster votes! */
   private async handleChatPowerCommand(
     userId: string,
     username: string,
-    power: "meteor" | "lightning" | "tornado" | "dragon" | "heal",
+    power: "nuke" | "ufo" | "boss" | "bandits" | "freeze",
   ): Promise<string | null> {
     if (this.eraResetting) return null;
     const now = Date.now();
@@ -1778,39 +1781,48 @@ export class LiveDirector {
       this.lastBattleFocusAt = now;
 
       const labelMap = {
-        meteor: "METEOR STRIKE",
-        lightning: "LIGHTNING BOLT",
-        tornado: "TORNADO",
-        dragon: "DRAGON",
-        heal: "DIVINE HEAL",
+        nuke: "NUKE STRIKE",
+        ufo: "ALIEN UFO",
+        boss: "DEMON BOSS",
+        bandits: "BANDIT RAID",
+        freeze: "ICE STORM",
       };
-      this.state.cameraFocusLabel = `${username.toUpperCase()} CAST ${labelMap[power]}!`;
+      this.state.cameraFocusLabel = `${username.toUpperCase()} SUMMONED ${labelMap[power]}!`;
       this.state.addFeed("disaster", `${username} unleashed ${labelMap[power]}!`);
       this.lastCommentatorAt = now;
-      this.hooks.onSpeak?.(`${username} just cast ${labelMap[power].toLowerCase()}!`);
+      this.hooks.onSpeak?.(`${username} unleashed a ${labelMap[power].toLowerCase()}!`);
       this.hooks.onAlert(
         this.state.makeAlert(
           "info",
-          `${username.toUpperCase()} CAST ${labelMap[power]}!`,
-          "Type meteor, lightning, tornado, dragon, or heal!",
+          `${username.toUpperCase()} UNLEASHED ${labelMap[power]}!`,
+          "Type nuke, ufo, boss, bandits, or freeze!",
           "#f4c542",
-          3200,
+          3400,
         ),
       );
 
-      if (power === "meteor") {
-        await this.wb.usePower("meteorite", target.x, target.y);
-        await new Promise((r) => setTimeout(r, 260));
-        await this.wb.usePower("meteorite", Math.min(244, target.x + 8), Math.max(12, target.y - 6));
-      } else if (power === "lightning") {
-        await this.wb.usePower("lightning", target.x, target.y, { radius: 8, spacing: 3, duration: 1.2 });
-      } else if (power === "tornado") {
-        await this.wb.usePower("tornado", target.x, target.y);
-      } else if (power === "dragon") {
-        await this.wb.spawnUnit("dragon", target.x, target.y, 1);
-      } else if (power === "heal") {
-        await this.wb.usePower("blood_rain", target.x, target.y, { radius: 12, duration: 1.2 });
-        await this.wb.usePower("powerup", target.x, target.y, { radius: 10, duration: 1.0 });
+      if (power === "nuke") {
+        await this.wb.usePower("napalm_bomb", target.x, target.y);
+        await new Promise((r) => setTimeout(r, 240));
+        await this.wb.usePower("bomb", Math.min(244, target.x + 6), Math.max(12, target.y - 5));
+        await this.wb.usePower("bomb", Math.max(12, target.x - 6), Math.min(244, target.y + 5));
+      } else if (power === "ufo") {
+        await this.wb.spawnUnit("UFO", target.x, target.y, 1);
+      } else if (power === "boss") {
+        const res = await this.wb.spawnUnit("demon", target.x, target.y, 1);
+        const bossId = res.unit_ids?.[0];
+        if (bossId) {
+          await this.wb.editUnit(bossId, {
+            name: `${username}'s Demon`,
+            add_traits: ["giant", "tough", "strong"],
+            full_health: true,
+          }).catch(() => {});
+        }
+      } else if (power === "bandits") {
+        await this.wb.spawnUnit("bandit", target.x, target.y, 4);
+      } else if (power === "freeze") {
+        await this.wb.usePower("cloud_snow", target.x, target.y, { radius: 10, spacing: 4 });
+        await this.wb.spawnUnit("cold_one", target.x, target.y, 2);
       }
       this.emitState();
       return `@${username} unleashed ${labelMap[power]}!`;
@@ -1842,7 +1854,7 @@ export class LiveDirector {
     }
     const rotation = [
       "Type join in chat right now to drop your own hero into this war!",
-      "Want to cause chaos? Type meteor, lightning, or dragon in chat right now!",
+      "Want to cause chaos? Type nuke, ufo, boss, or bandits in chat right now!",
       "Last species standing wins the entire era! Pick your side with join 1 to 4!",
     ];
     this.hooks.onSpeak?.(rotation[step % rotation.length]);
@@ -1992,7 +2004,10 @@ export class LiveDirector {
       king: hero.king,
     });
     this.hooks.onAlert(deathAlert);
-    this.hooks.onChatReply(hero.username, `@${hero.username} was killed! (${cause})`);
+    this.hooks.onSpeak?.(`${hero.username} has been eliminated!`);
+    if (!hero.userId.startsWith("npc_champ_")) {
+      this.hooks.onChatReply(hero.username, `@${hero.username} was killed! (${cause})`);
+    }
 
     // Glide Death Cam to the death spot if not currently spotlighting a brand-new spawn
     if (!this.state.activeSpotlight || this.state.activeSpotlight.unitId === hero.unitId) {

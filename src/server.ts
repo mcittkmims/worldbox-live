@@ -92,9 +92,16 @@ export class OverlayServer {
         return;
       }
 
-      if (req.method === "GET" && (url.pathname.startsWith("/music/") || url.pathname.startsWith("/voice/"))) {
-        const subDir = url.pathname.startsWith("/voice/") ? "voice" : "music";
-        const prefixLen = subDir === "voice" ? "/voice/".length : "/music/".length;
+      if (
+        req.method === "GET" &&
+        (url.pathname.startsWith("/music/") || url.pathname.startsWith("/voice/") || url.pathname.startsWith("/sfx/"))
+      ) {
+        const subDir = url.pathname.startsWith("/voice/")
+          ? "voice"
+          : url.pathname.startsWith("/sfx/")
+            ? "sfx"
+            : "music";
+        const prefixLen = `/${subDir}/`.length;
         const fileName = path.basename(decodeURIComponent(url.pathname.slice(prefixLen)));
         if (!fileName.endsWith(".mp3")) {
           res.writeHead(404);

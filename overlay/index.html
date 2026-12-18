@@ -772,6 +772,18 @@
       text-shadow: 2px 2px 0 var(--ink);
     }
 
+    .poll-timer.urgent {
+      background: #6e1414;
+      color: #ffffff;
+      border-color: var(--red-hi);
+      animation: urgentPulse 0.5s steps(2, start) infinite;
+    }
+
+    @keyframes urgentPulse {
+      0%, 100% { transform: scale(1); background: #6e1414; }
+      50% { transform: scale(1.08); background: #b81d1d; }
+    }
+
     .poll-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -1263,6 +1275,7 @@
 
       if (s.poll) {
         pollTimer.textContent = fmtTime(s.poll.remainingSeconds);
+        pollTimer.classList.toggle("urgent", s.poll.remainingSeconds <= 10);
         const total = s.poll.totalVotes || 0;
         pollGrid.innerHTML = s.poll.options.map((o) => {
           const pct = total > 0 ? Math.round((o.votes / total) * 100) : 0;
@@ -1306,20 +1319,31 @@
       osc.stop(now + dur + 0.02);
     }
 
-    function playAlertSfx() {
-      // Disabled oscillator beeps — pure WorldBox game SFX + AndrewNeural TTS voiceover only
+    function playAlertSfx(kind) {
+      if (!window.obsstudio) return;
+      const map = {
+        poll_win: "/sfx/impact.mp3",
+        death: "/sfx/warhorn.mp3",
+        spawn: "/sfx/fanfare.mp3",
+        info: "/sfx/slash.mp3",
+      };
+      const src = map[kind];
+      if (!src) return;
+      const sfx = new Audio(src);
+      sfx.volume = kind === "poll_win" ? 0.55 : 0.42;
+      sfx.play().catch(() => {});
     }
 
-    // --- Calm Royalty-Free Ambient Piano Playlist (Kevin MacLeod CC-BY 4.0, OBS Live Stream ONLY) ---
+    // --- Upbeat Royalty-Free Adventure Game Playlist (Kevin MacLeod CC-BY 4.0, OBS Live Stream ONLY) ---
     const BGM_TRACKS = [
+      "/music/km_pixelland.mp3",
+      "/music/km_voxel_revolution.mp3",
       "/music/km_midsummer_sky.mp3",
-      "/music/km_clean_soul.mp3",
-      "/music/km_touching_moments.mp3",
     ];
     let bgmIndex = 0;
     let bgmAudio = null;
-    const BGM_VOL_NORMAL = 0.24;
-    const BGM_VOL_DUCKED = 0.08;
+    const BGM_VOL_NORMAL = 0.20;
+    const BGM_VOL_DUCKED = 0.06;
 
     function startBgmPlaylist() {
       if (!window.obsstudio) return;

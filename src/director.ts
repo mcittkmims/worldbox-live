@@ -43,6 +43,8 @@ const ERA_GENERATORS: Array<{ template: string; label: string }> = [
 ];
 
 const HERO_TRAITS = ["strong", "agile", "tough", "giant", "fast", "regeneration", "veteran"];
+const STARTER_WEAPONS = ["sword_steel", "bow_steel", "axe_steel", "spear_steel", "hammer_steel"];
+const KILL_STREAK_MILESTONES = [3, 5, 10, 20, 35, 50];
 
 const AMBIENT_CHAMPIONS = [
   "Kael", "Lyra", "Grom", "Thorin", "Vex", "Aria", "Drax", "Mira",
@@ -235,6 +237,10 @@ export class LiveDirector {
       add_traits: ["immortal", "immune", "blessed", "tough", "fire_proof", trait],
       full_health: true,
     });
+    // Equip a real starter weapon + golden entrance flash so the hero is immediately battle-ready!
+    const starterWeapon = STARTER_WEAPONS[Math.floor(Math.random() * STARTER_WEAPONS.length)];
+    await this.wb.callTool("edit_items", { unit_id: unitId, give: [starterWeapon] }, 1500).catch(() => {});
+    await this.wb.usePower("powerup", loc.x, loc.y, { radius: 2 }).catch(() => {});
 
     let detail = null;
     try {
@@ -381,6 +387,18 @@ export class LiveDirector {
             if (hero.kills > prevKills) {
               const kt = hero.kills === 1 ? "1 kill" : `${hero.kills} kills`;
               this.state.addFeed("kill", `${hero.username} reached ${kt}!`);
+              const milestone = KILL_STREAK_MILESTONES.find((m) => prevKills < m && hero.kills >= m);
+              if (milestone) {
+                this.hooks.onAlert(
+                  this.state.makeAlert(
+                    "info",
+                    `🔥 ${hero.username.toUpperCase()} — ${milestone} KILL STREAK!`,
+                    `Unstoppable ${hero.species} warrior of ${hero.kingdom}!`,
+                    "#f4c542",
+                    4200,
+                  ),
+                );
+              }
             }
             if (!wasKing && hero.king) {
               this.state.addFeed("king", `${hero.username} became King of ${hero.kingdom}!`);
@@ -486,9 +504,9 @@ export class LiveDirector {
         for (const k of this.state.kingdoms) {
           if (!this.knownKingdomIds.has(k.id)) {
             this.knownKingdomIds.add(k.id);
-            // Newly founded kingdoms (after initial startup scan) get a 120s defensive shield
+            // Newly founded kingdoms (after initial startup scan) get a 40s defensive shield
             if (this.initialScanDone) {
-              this.kingdomShieldUntil.set(k.id, nowTs + 120_000);
+              this.kingdomShieldUntil.set(k.id, nowTs + 40_000);
             }
           }
           if (!this.kingdomSpeciesCache.has(k.id) && k.capital_x !== undefined && k.capital_y !== undefined) {
@@ -576,8 +594,8 @@ export class LiveDirector {
         await this.showWorldOverview(6);
       }
 
-      // If no spotlight or overview active, smoothly glide to active battles, #1 Hero, or a close-up NPC kingdom tour every 10s
-      if (!this.state.activeSpotlight && this.overviewUntil === 0 && now - this.lastBattleFocusAt > 10_000) {
+      // If no spotlight or overview active, hunt active battles every 7s or rotate through active heroes
+      if (!this.state.activeSpotlight && this.overviewUntil === 0 && now - this.lastBattleFocusAt > 7_000) {
         this.lastBattleFocusAt = now;
         try {
           const action = await this.wb.findAction();
@@ -585,23 +603,26 @@ export class LiveDirector {
           if (battle) {
             this.trackedTopHeroId = null;
             await this.wb.cameraFollow();
-            await this.wb.cameraGoto(battle.x, battle.y, 36, 1.4);
+            await this.wb.cameraGoto(battle.x, battle.y, 34, 1.1);
             this.state.cameraFocusLabel = battle.near_city
-              ? `Battle near ${battle.near_city}`
-              : `Active Battle (${battle.deaths} fallen)`;
+              ? `LIVE BATTLE · ${battle.near_city}`
+              : `LIVE BATTLE (${battle.deaths} FALLEN)`;
           } else {
-            const living = this.state
+            const allLiving = this.state
               .getLivingViewers()
               .sort((a, b) => b.kills - a.kills || b.age - a.age);
+            // Prefer heroes who aren't sleeping so the camera stays on active units!
+            const awake = allLiving.filter((h) => !/sleep/i.test(h.doing || ""));
+            const living = awake.length > 0 ? awake : allLiving;
             if (living.length > 0) {
               const currentStillAlive = living.some((h) => h.unitId === this.trackedTopHeroId);
-              if (!currentStillAlive || now - this.lastHeroRotateAt >= 18_000) {
+              if (!currentStillAlive || now - this.lastHeroRotateAt >= 14_000) {
                 const idx = this.heroTourIndex % living.length;
                 const hero = living[idx];
                 this.heroTourIndex++;
                 this.lastHeroRotateAt = now;
                 this.trackedTopHeroId = hero.unitId;
-                await this.wb.cameraFollow(hero.unitId, 30);
+                await this.wb.cameraFollow(hero.unitId, 28);
                 this.state.cameraFocusLabel =
                   idx === 0
                     ? `Tracking #1 Hero · ${hero.username}`
@@ -848,8 +869,9 @@ export class LiveDirector {
       await this.wb.callTool("set_world_law", { id: "world_law_disasters_nature", enabled: false });
       await this.wb.callTool("set_world_law", { id: "world_law_disasters_other", enabled: false });
       await this.wb.callTool("set_age", { age: "age_hope", playing: false });
+      await this.wb.callTool("set_speed", { id: "x4" });
       this.rulesApplied = true;
-      console.log("[Director] Applied Eternal 4-Species world laws (Age of Hope locked, no random fire elementals).");
+      console.log("[Director] Applied Eternal 4-Species world laws (x4 action speed, Age of Hope locked).");
     } catch (err) {
       console.warn("[Director] Could not apply world laws:", err instanceof Error ? err.message : err);
     }
@@ -914,7 +936,7 @@ export class LiveDirector {
           for (const atkName of info.attackers) {
             const id = nameToId.get(atkName);
             if (id) {
-              this.attackerCooldownUntil.set(id, now + 180_000);
+              this.attackerCooldownUntil.set(id, now + 45_000);
             }
           }
         }
@@ -1084,7 +1106,7 @@ export class LiveDirector {
     // Re-apply Eternal 4-Species laws & speed
     this.rulesApplied = false;
     await this.applyEternalWorldRules();
-    await this.wb.callTool("set_speed", { id: "x2" });
+    await this.wb.callTool("set_speed", { id: "x4" });
     await this.wb.pause(false);
 
     // STAGE C: Strong 4-Kingdom Founding on 4 well-separated lush homelands
@@ -1639,6 +1661,8 @@ export class LiveDirector {
         add_traits: ["immortal", "immune", "blessed", "tough", "fire_proof", trait],
         full_health: true,
       });
+      const starterWeapon = STARTER_WEAPONS[Math.floor(Math.random() * STARTER_WEAPONS.length)];
+      await this.wb.callTool("edit_items", { unit_id: unitId, give: [starterWeapon] }, 1500).catch(() => {});
 
       let detail = null;
       try {

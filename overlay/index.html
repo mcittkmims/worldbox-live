@@ -218,6 +218,19 @@
       50% { background: var(--gold-hi); }
     }
 
+    .meteor-badge {
+      background: #c92a2a;
+      color: #ffffff;
+      box-shadow: inset 3px 3px 0 #ff6b6b, inset -3px -3px 0 #7a1414, 0 4px 0 var(--ink);
+      text-shadow: 2px 2px 0 var(--ink);
+      animation: pulseMeteor 1.6s steps(2, start) infinite;
+    }
+
+    @keyframes pulseMeteor {
+      0%, 100% { background: #c92a2a; }
+      50% { background: #e03c3c; }
+    }
+
     .top-bar {
       position: absolute;
       top: 34px;
@@ -949,7 +962,7 @@
       <span>TYPE</span>
       <span class="join-cmd-badge">JOIN</span>
       <span>OR</span>
-      <span class="join-cmd-badge" style="background:var(--red-hi);color:#fff;">METEOR</span>
+      <span class="join-cmd-badge meteor-badge">METEOR</span>
     </div>
   </div>
 

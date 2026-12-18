@@ -82,6 +82,7 @@ const STATIC_VOICE_FILES: Record<string, string> = {
   "the era is over! orcs have conquered the world!": "/voice/win_orcs.mp3",
   "the era is over! dwarves have conquered the world!": "/voice/win_dwarves.mp3",
   "total extinction! every species has perished! forging a brand new world!": "/voice/extinction.mp3",
+  "war has been declared!": "/voice/war_declared.mp3",
   "a new era begins! drawing four continents! type join 1 to 4 to enter!": "/voice/era_four_continents.mp3",
   "a new era begins! drawing ring world! type join 1 to 4 to enter!": "/voice/era_ring_world.mp3",
   "a new era begins! drawing twin continents! type join 1 to 4 to enter!": "/voice/era_twin_continents.mp3",

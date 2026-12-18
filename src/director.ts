@@ -910,6 +910,7 @@ export class LiveDirector {
 
       for (const war of wars ?? []) {
         currentIds.add(war.id);
+        const isBrandNewWar = !this.trackedWars.has(war.id);
         const attackers = war.attackers ?? [];
         const defenders = war.defenders ?? [];
         this.trackedWars.set(war.id, { attackers, defenders });
@@ -941,6 +942,29 @@ export class LiveDirector {
             } catch {
               // Non-fatal
             }
+          }
+        } else if (isBrandNewWar && this.initialScanDone && !this.eraResetting && attackers[0] && defenders[0]) {
+          // Dramatic War Announcement: big crimson banner + saved 0ms voiceover + camera zoom to the frontline!
+          const atkSp = SPECIES_LABELS[this.kingdomSpeciesCache.get(nameToId.get(attackers[0]) ?? "") ?? ""] ?? attackers[0];
+          const defSp = SPECIES_LABELS[this.kingdomSpeciesCache.get(nameToId.get(defenders[0]) ?? "") ?? ""] ?? defenders[0];
+          this.state.addFeed("disaster", `WAR DECLARED: ${atkSp} vs ${defSp}!`);
+          this.hooks.onSpeak?.("War has been declared!");
+          this.hooks.onAlert(
+            this.state.makeAlert(
+              "death",
+              `WAR DECLARED: ${atkSp.toUpperCase()} VS ${defSp.toUpperCase()}!`,
+              `${attackers[0]} marches against ${defenders[0]}!`,
+              "#d93b3b",
+              4800,
+            ),
+          );
+          const defK = this.state.kingdoms.find((k) => k.name === defenders[0]);
+          if (defK?.capital_x !== undefined && defK?.capital_y !== undefined && !this.state.activeSpotlight) {
+            this.trackedTopHeroId = null;
+            this.lastBattleFocusAt = now;
+            await this.wb.cameraFollow().catch(() => {});
+            await this.wb.cameraGoto(defK.capital_x, defK.capital_y, 38, 1.0).catch(() => {});
+            this.state.cameraFocusLabel = `WAR: ${atkSp.toUpperCase()} VS ${defSp.toUpperCase()}`;
           }
         }
       }

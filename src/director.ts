@@ -85,6 +85,9 @@ export class LiveDirector {
   private lastHeroRotateAt = 0;
   private lastAmbientSpawnAt = 0;
   private lastWarCheckAt = 0;
+  private lastCommentatorAt = 0;
+  private commentatorIndex = 0;
+  private lastCountdownRoundSpoken = -1;
   private powerCooldowns = new Map<string, number>();
   private trackedTopHeroId: string | null = null;
   private batchSupported = true;
@@ -397,6 +400,7 @@ export class LiveDirector {
               this.state.addFeed("kill", `${hero.username} reached ${kt}!`);
               const milestone = KILL_STREAK_MILESTONES.find((m) => prevKills < m && hero.kills >= m);
               if (milestone) {
+                this.hooks.onSpeak?.(`${hero.username} is on an unstoppable kill streak!`);
                 this.hooks.onAlert(
                   this.state.makeAlert(
                     "info",
@@ -658,6 +662,12 @@ export class LiveDirector {
         }
       }
 
+      // Live Play-by-Play Commentator: speaks an energetic 0ms saved line every ~22s so the stream NEVER feels dead!
+      if (!this.eraResetting && now - this.lastCommentatorAt >= 22_000) {
+        this.lastCommentatorAt = now;
+        this.speakLiveCommentary();
+      }
+
       // Keep the world lively with in-game AI Champions when fewer than 3 heroes are alive (never posts to YouTube chat)
       if (
         !this.eraResetting &&
@@ -696,6 +706,17 @@ export class LiveDirector {
   /** Poll loop (1s): check if active disaster poll finished and execute winner. */
   private async pollTick(): Promise<void> {
     if (this.pollBusy || this.eraResetting) return;
+    const poll = this.state.getPollState();
+    if (
+      poll.remainingSeconds <= 10 &&
+      poll.remainingSeconds >= 8 &&
+      this.lastCountdownRoundSpoken !== poll.round &&
+      poll.round % 2 === 1
+    ) {
+      this.lastCountdownRoundSpoken = poll.round;
+      this.lastCommentatorAt = Date.now();
+      this.hooks.onSpeak?.("Ten seconds until the next disaster! Type 1, 2, 3, or 4 to vote!");
+    }
     if (!this.state.isPollExpired()) return;
     this.pollBusy = true;
     try {
@@ -1730,6 +1751,8 @@ export class LiveDirector {
       };
       this.state.cameraFocusLabel = `${username.toUpperCase()} CAST ${labelMap[power]}!`;
       this.state.addFeed("disaster", `${username} unleashed ${labelMap[power]}!`);
+      this.lastCommentatorAt = now;
+      this.hooks.onSpeak?.(`${username} just cast ${labelMap[power].toLowerCase()}!`);
       this.hooks.onAlert(
         this.state.makeAlert(
           "info",
@@ -1759,6 +1782,35 @@ export class LiveDirector {
     } catch {
       return null;
     }
+  }
+
+  /** Pick a context-aware, energetic 0ms saved commentator line based on live world action. */
+  private speakLiveCommentary(): void {
+    const step = this.commentatorIndex++;
+    if (this.state.cameraFocusLabel.startsWith("LIVE BATTLE") && step % 2 === 0) {
+      this.hooks.onSpeak?.("Massive battle breaking out! Look at these armies colliding!");
+      return;
+    }
+    if (step % 3 === 1 && this.state.kingdoms.length > 0) {
+      const top = [...this.state.kingdoms].sort((a, b) => b.population - a.population)[0];
+      const sp = top ? this.kingdomSpeciesCache.get(top.id) : undefined;
+      const leadLines: Record<string, string> = {
+        human: "Humans are taking over the world! Can anyone stop them?",
+        elf: "Elves are dominating the map right now! Type meteor to strike them!",
+        orc: "Orcs are crushing everyone in their path! Who can stop the horde?",
+        dwarf: "Dwarves are building an unstoppable empire! Type join to challenge them!",
+      };
+      if (sp && leadLines[sp]) {
+        this.hooks.onSpeak?.(leadLines[sp]);
+        return;
+      }
+    }
+    const rotation = [
+      "Type join in chat right now to drop your own hero into this war!",
+      "Want to cause chaos? Type meteor, lightning, or dragon in chat right now!",
+      "Last species standing wins the entire era! Pick your side with join 1 to 4!",
+    ];
+    this.hooks.onSpeak?.(rotation[step % rotation.length]);
   }
 
   /** Spawn an in-game AI Champion when fewer than 3 heroes are alive so the world is always lively on screen. */

@@ -83,6 +83,15 @@ const STATIC_VOICE_FILES: Record<string, string> = {
   "the era is over! dwarves have conquered the world!": "/voice/win_dwarves.mp3",
   "total extinction! every species has perished! forging a brand new world!": "/voice/extinction.mp3",
   "war has been declared!": "/voice/war_declared.mp3",
+  "type join in chat right now to drop your own hero into this war!": "/voice/hype_join.mp3",
+  "want to cause chaos? type meteor, lightning, or dragon in chat right now!": "/voice/hype_meteor.mp3",
+  "ten seconds until the next disaster! type 1, 2, 3, or 4 to vote!": "/voice/hype_vote10.mp3",
+  "massive battle breaking out! look at these armies colliding!": "/voice/hype_battle.mp3",
+  "humans are taking over the world! can anyone stop them?": "/voice/hype_humans_lead.mp3",
+  "elves are dominating the map right now! type meteor to strike them!": "/voice/hype_elves_lead.mp3",
+  "orcs are crushing everyone in their path! who can stop the horde?": "/voice/hype_orcs_lead.mp3",
+  "dwarves are building an unstoppable empire! type join to challenge them!": "/voice/hype_dwarves_lead.mp3",
+  "last species standing wins the entire era! pick your side with join 1 to 4!": "/voice/hype_chaos.mp3",
   "a new era begins! drawing four continents! type join 1 to 4 to enter!": "/voice/era_four_continents.mp3",
   "a new era begins! drawing ring world! type join 1 to 4 to enter!": "/voice/era_ring_world.mp3",
   "a new era begins! drawing twin continents! type join 1 to 4 to enter!": "/voice/era_twin_continents.mp3",
@@ -273,7 +282,19 @@ export class EventTtsService {
       }
     }
 
-    // 3. Single static or cached clip
+    // 3. Dynamic kill-streak split: "<username> is on an unstoppable kill streak!"
+    const streakMatch = /^(.+?)\s+is on an unstoppable kill streak!?$/i.exec(clean);
+    if (streakMatch) {
+      const username = streakMatch[1].trim();
+      const suffixUrl = "/voice/hype_streak.mp3";
+      const suffixDisk = path.resolve(process.cwd(), "overlay", suffixUrl.slice(1));
+      if (fs.existsSync(suffixDisk)) {
+        const nameUrl = await this.synthesize(username);
+        if (nameUrl) return [nameUrl, suffixUrl];
+      }
+    }
+
+    // 4. Single static or cached clip
     const single = await this.synthesize(clean);
     return single ? [single] : null;
   }

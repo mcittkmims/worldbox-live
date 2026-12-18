@@ -343,6 +343,20 @@
       padding: 12px 14px;
     }
 
+    .tug-bar {
+      display: flex;
+      height: 12px;
+      margin-bottom: 8px;
+      background: #14100d;
+      border: 2px solid var(--ink);
+      overflow: hidden;
+    }
+
+    .tug-seg {
+      height: 100%;
+      transition: width 350ms ease;
+    }
+
     .kingdoms-card {
       padding: 10px 14px;
     }
@@ -873,27 +887,13 @@
     </div>
 
     <div class="right-col">
-      <div class="wb-panel cmd-sign">
-        <div class="panel-head" style="margin-bottom:6px;padding-bottom:6px;">
-          <span>
-            <svg class="px-icon" viewBox="0 0 16 16"><path fill="#d4d4d8" d="M11 2h3v3h-1v1h-1v1h-1v1h-1v1H9v1H8V9h1V8h1V7h1V6h1V5h-1z"/><path fill="#f4c542" d="M5 8h2v1h1v2H7v-1H6v1H5V9H4V8z"/><path fill="#8b5a2b" d="M3 11h2v2H3zm-1 2h2v2H2z"/></svg>
-            CHAT COMMANDS
-          </span>
-        </div>
-        <div class="cmd-list">
-          <div><span class="cmd-key">join</span>Random Species</div>
-          <div><span class="cmd-key">join 1-4</span>Pick Species</div>
-          <div><span class="cmd-key">1 - 4</span>Vote Disaster</div>
-          <div><span class="cmd-key">me</span> / <span class="cmd-key">cam</span>Stats & Cam</div>
-        </div>
-      </div>
-
       <div class="wb-panel kingdoms-card">
         <div class="panel-head k-head-grid" style="margin-bottom:6px;padding-bottom:6px;">
-          <span>SPECIES (JOIN 1-4)</span>
+          <span>WHO WINS? (JOIN 1-4)</span>
           <span style="color: var(--stone); text-align: right;">WINS</span>
           <span style="color: var(--stone); text-align: right;">POP</span>
         </div>
+        <div id="tug-bar" class="tug-bar"></div>
         <div id="kingdom-rows">
           <div class="lb-empty">Loading species...</div>
         </div>
@@ -948,7 +948,8 @@
     <div class="wb-panel-gold bottom-cta">
       <span>TYPE</span>
       <span class="join-cmd-badge">JOIN</span>
-      <span>TO PLAY</span>
+      <span>OR</span>
+      <span class="join-cmd-badge" style="background:var(--red-hi);color:#fff;">METEOR</span>
     </div>
   </div>
 
@@ -967,6 +968,7 @@
     const heroCount = document.getElementById("hero-count");
     const lbRows = document.getElementById("lb-rows");
     const kingdomRows = document.getElementById("kingdom-rows");
+    const tugBar = document.getElementById("tug-bar");
     const feedEl = document.getElementById("feed");
     const heroCard = document.getElementById("hero-card");
     const hcPortrait = document.getElementById("hc-portrait");
@@ -1205,8 +1207,20 @@
 
       if (!s.kingdoms || s.kingdoms.length === 0) {
         kingdomRows.innerHTML = `<div class="lb-empty">No kingdoms formed yet</div>`;
+        if (tugBar) tugBar.innerHTML = "";
       } else {
-        kingdomRows.innerHTML = s.kingdoms.slice(0, 4).map((k, i) => {
+        const ks = s.kingdoms.slice(0, 4);
+        const totalPop = ks.reduce((acc, k) => acc + (k.population || 0), 0) || 1;
+        if (tugBar) {
+          tugBar.innerHTML = ks
+            .map((k) => {
+              const pct = Math.max(0, ((k.population || 0) / totalPop) * 100);
+              const color = SPECIES_COLOR[k.species] || "#f4c542";
+              return `<div class="tug-seg" style="width:${pct.toFixed(1)}%;background:${color}"></div>`;
+            })
+            .join("");
+        }
+        kingdomRows.innerHTML = ks.map((k, i) => {
           const label = formatSpecies(k.species, k.name);
           const color = SPECIES_COLOR[k.species] || "var(--parchment)";
           const wins = k.wins || 0;
@@ -1321,16 +1335,15 @@
 
     function playAlertSfx(kind) {
       if (!window.obsstudio) return;
+      // Keep only dry, crisp SFX on spawns & kill-streaks (let WorldBox's own game SFX + TTS carry disasters cleanly!)
       const map = {
-        poll_win: "/sfx/impact.mp3",
-        death: "/sfx/warhorn.mp3",
         spawn: "/sfx/fanfare.mp3",
         info: "/sfx/slash.mp3",
       };
       const src = map[kind];
       if (!src) return;
       const sfx = new Audio(src);
-      sfx.volume = kind === "poll_win" ? 0.55 : 0.42;
+      sfx.volume = 0.36;
       sfx.play().catch(() => {});
     }
 

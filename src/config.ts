@@ -33,7 +33,7 @@ export const config = {
   worldboxHost: process.env.WORLDBOX_HOST || "127.0.0.1",
   worldboxPort: num("WORLDBOX_PORT", 47017),
   overlayPort: num("OVERLAY_PORT", 3000),
-  pollIntervalSeconds: num("POLL_INTERVAL_SECONDS", 45),
+  pollIntervalSeconds: num("POLL_INTERVAL_SECONDS", 30),
   spawnSpotlightSeconds: num("SPAWN_SPOTLIGHT_SECONDS", 6),
   camSpotlightSeconds: num("CAM_SPOTLIGHT_SECONDS", 6),
   respawnCooldownSeconds: num("RESPAWN_COOLDOWN_SECONDS", 20),

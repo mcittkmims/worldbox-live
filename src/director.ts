@@ -84,6 +84,8 @@ export class LiveDirector {
   private heroTourIndex = 0;
   private lastHeroRotateAt = 0;
   private lastAmbientSpawnAt = 0;
+  private lastWarCheckAt = 0;
+  private powerCooldowns = new Map<string, number>();
   private trackedTopHeroId: string | null = null;
   private batchSupported = true;
   private kingdomSpeciesCache = new Map<string, string>();
@@ -173,6 +175,12 @@ export class LiveDirector {
 
     if (lower === "cam" || lower === "!cam" || lower === "find" || lower === "!find") {
       return this.handleCamCommand(userId, username);
+    }
+
+    // Instant Chat God Powers (15s per-user cooldown): meteor | lightning | tornado | dragon | heal
+    const powerMatch = lower.match(/^!?(meteor|lightning|tornado|dragon|heal)$/);
+    if (powerMatch) {
+      return this.handleChatPowerCommand(userId, username, powerMatch[1] as "meteor" | "lightning" | "tornado" | "dragon" | "heal");
     }
 
     return null;
@@ -746,29 +754,37 @@ export class LiveDirector {
 
         switch (winner.id) {
           case "meteorite":
-            await this.wb.usePower("meteorite", target.x, target.y);
+            for (let m = 0; m < 4; m++) {
+              const mx = Math.max(12, Math.min(244, target.x + Math.round((Math.random() - 0.5) * 26)));
+              const my = Math.max(12, Math.min(244, target.y + Math.round((Math.random() - 0.5) * 26)));
+              await this.wb.usePower("meteorite", mx, my);
+              await new Promise((r) => setTimeout(r, 320));
+            }
             break;
           case "tornado":
             await this.wb.usePower("tornado", target.x, target.y);
+            await this.wb.usePower("tornado", Math.min(244, target.x + 12), Math.max(12, target.y - 10));
             break;
           case "mad_thoughts":
-            await this.wb.usePower("madness", target.x, target.y, { radius: 8 });
+            await this.wb.usePower("madness", target.x, target.y, { radius: 10 });
             break;
           case "dragon_attack":
-            await this.wb.spawnUnit("dragon", target.x, target.y, 1);
+            await this.wb.spawnUnit("dragon", target.x, target.y, 2);
             break;
           case "zombie_plague":
-            // Nerfed from huge radius:6 infection bomb -> localized 5-zombie raid so kingdoms can actually fight back!
-            await this.wb.spawnUnit("zombie", target.x, target.y, 5);
+            // Localized 6-zombie raid so kingdoms can fight back and heroes rack up kills!
+            await this.wb.spawnUnit("zombie", target.x, target.y, 6);
             break;
           case "lightning_storm":
-            await this.wb.usePower("lightning", target.x, target.y, { radius: 10, spacing: 4, duration: 1.5 });
+            await this.wb.usePower("lightning", target.x, target.y, { radius: 14, spacing: 3, duration: 2.2 });
             break;
           case "earthquake":
             await this.wb.usePower("earthquake", target.x, target.y);
+            await new Promise((r) => setTimeout(r, 400));
+            await this.wb.usePower("earthquake", Math.min(244, target.x + 10), Math.max(12, target.y - 8));
             break;
           case "blessing_rain":
-            await this.wb.usePower("cloud_magic", target.x, target.y, { radius: 8, spacing: 5 });
+            await this.wb.usePower("cloud_magic", target.x, target.y, { radius: 10, spacing: 4 });
             await this.wb.usePower("blessing", target.x, target.y, { radius: 14, spacing: 3, duration: 1.6 });
             await this.wb.usePower("powerup", target.x, target.y, { radius: 12, spacing: 4, duration: 1.2 });
             break;
@@ -938,6 +954,25 @@ export class LiveDirector {
             if (id) {
               this.attackerCooldownUntil.set(id, now + 45_000);
             }
+          }
+        }
+      }
+
+      // Non-stop War Guarantee: if 0 active wars exist for > 20s and 2+ kingdoms are unshielded, spark a war!
+      if (currentIds.size === 0 && !this.eraResetting && now - this.lastWarCheckAt >= 22_000) {
+        this.lastWarCheckAt = now;
+        const eligible = this.state.kingdoms
+          .filter((k) => (this.kingdomShieldUntil.get(k.id) ?? 0) <= now && k.population >= 10)
+          .sort((a, b) => b.population - a.population);
+        if (eligible.length >= 2) {
+          const a = eligible[0];
+          const b = eligible[Math.min(eligible.length - 1, 1 + Math.floor(Math.random() * (eligible.length - 1)))];
+          try {
+            await this.wb.callTool("diplomacy", { action: "start_war", kingdom: a.id, other: b.id });
+            this.state.addFeed("disaster", `⚔️ WAR DECLARED: ${a.name} vs ${b.name}!`);
+            console.log(`[Director] Auto-sparked war: ${a.name} vs ${b.name}`);
+          } catch {
+            // Non-fatal
           }
         }
       }
@@ -1637,6 +1672,69 @@ export class LiveDirector {
       // Non-fatal
     }
     return undefined;
+  }
+
+  /** Instant viewer-triggered God Power (meteor, lightning, tornado, dragon, heal) with 15s cooldown. */
+  private async handleChatPowerCommand(
+    userId: string,
+    username: string,
+    power: "meteor" | "lightning" | "tornado" | "dragon" | "heal",
+  ): Promise<string | null> {
+    if (this.eraResetting) return null;
+    const now = Date.now();
+    const cd = this.powerCooldowns.get(userId) ?? 0;
+    if (now < cd) return null;
+    this.powerCooldowns.set(userId, now + 15_000);
+
+    if (!this.wb.connected && !(await this.wb.ping())) return null;
+    try {
+      const target = await this.pickSpawnLocation();
+      if (this.overviewUntil > 0) this.overviewUntil = 0;
+      await this.wb.callTool("set_map_mode", { mode: "none" });
+      await this.wb.callTool("ui_set", { nameplates: false });
+      await this.wb.cameraFollow();
+      await this.wb.cameraGoto(target.x, target.y, 34, 0.7);
+      this.trackedTopHeroId = null;
+      this.lastBattleFocusAt = now;
+
+      const labelMap = {
+        meteor: "METEOR STRIKE",
+        lightning: "LIGHTNING BOLT",
+        tornado: "TORNADO",
+        dragon: "DRAGON",
+        heal: "DIVINE HEAL",
+      };
+      this.state.cameraFocusLabel = `${username.toUpperCase()} CAST ${labelMap[power]}!`;
+      this.state.addFeed("disaster", `${username} unleashed ${labelMap[power]}!`);
+      this.hooks.onAlert(
+        this.state.makeAlert(
+          "info",
+          `${username.toUpperCase()} CAST ${labelMap[power]}!`,
+          "Type meteor, lightning, tornado, dragon, or heal!",
+          "#f4c542",
+          3200,
+        ),
+      );
+
+      if (power === "meteor") {
+        await this.wb.usePower("meteorite", target.x, target.y);
+        await new Promise((r) => setTimeout(r, 260));
+        await this.wb.usePower("meteorite", Math.min(244, target.x + 8), Math.max(12, target.y - 6));
+      } else if (power === "lightning") {
+        await this.wb.usePower("lightning", target.x, target.y, { radius: 8, spacing: 3, duration: 1.2 });
+      } else if (power === "tornado") {
+        await this.wb.usePower("tornado", target.x, target.y);
+      } else if (power === "dragon") {
+        await this.wb.spawnUnit("dragon", target.x, target.y, 1);
+      } else if (power === "heal") {
+        await this.wb.usePower("blood_rain", target.x, target.y, { radius: 12, duration: 1.2 });
+        await this.wb.usePower("powerup", target.x, target.y, { radius: 10, duration: 1.0 });
+      }
+      this.emitState();
+      return `@${username} unleashed ${labelMap[power]}!`;
+    } catch {
+      return null;
+    }
   }
 
   /** Spawn an in-game AI Champion when fewer than 3 heroes are alive so the world is always lively on screen. */

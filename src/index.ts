@@ -103,7 +103,7 @@ server = new OverlayServer({
           const r = await director.handleChat({
             userId: `bot_${n.toLowerCase()}_${Date.now()}`,
             username: n,
-            text: "!spawn",
+            text: "join",
           });
           if (r) replies.push(r);
         }
@@ -130,35 +130,39 @@ director = new LiveDirector(wb, state, {
 });
 
 const CHAT_REMINDERS = [
-  "⚔️ Want to play? Type !spawn in chat to enter the world, or !join 1 (Humans), !join 2 (Elves), !join 3 (Orcs), !join 4 (Dwarves)!",
+  "⚔️ Want to play? Type join in chat to enter the world, or join 1 (Humans), join 2 (Elves), join 3 (Orcs), join 4 (Dwarves)!",
   "🌋 Vote for the next world disaster by typing 1, 2, 3, or 4 in chat! Last surviving species wins the Era!",
-  "🎥 Already in the world? Type !me to check your hero's stats & kills, or !cam to put the camera on your hero!",
-  "👑 New here? Type !spawn in chat right now — your hero will spawn on screen with your name above their head!",
+  "🎥 Already in the world? Type me to check your hero's stats & kills, or cam to put the camera on your hero!",
+  "👑 New here? Type join in chat right now — your own hero will appear on screen with your name above their head!",
 ];
 let reminderIndex = 0;
 let reminderTimer: NodeJS.Timeout | null = null;
-let initialReminderTimer: NodeJS.Timeout | null = null;
+let lastReminderMessagesCount = -1;
+let lastReminderSentAt = 0;
 
 function sendChatReminder() {
   if (!ytReplier.isReady()) return;
+  const st = ytReader.getStatus();
+  const now = Date.now();
+  // Avoid stacking bot messages when chat is silent: only post if a viewer chatted OR 45+ min elapsed
+  if (lastReminderMessagesCount >= 0 && st.messagesReceived <= lastReminderMessagesCount && now - lastReminderSentAt < 45 * 60_000) {
+    return;
+  }
   const text = CHAT_REMINDERS[reminderIndex % CHAT_REMINDERS.length];
   reminderIndex++;
+  lastReminderMessagesCount = st.messagesReceived + 1;
+  lastReminderSentAt = now;
   server.broadcastChatReply("WorldBoxBot", text);
   ytReplier.enqueueReply(text);
 }
 
 function startChatReminders() {
   if (reminderTimer) return;
-  const intervalSec = Math.max(60, Number(process.env.CHAT_REMINDER_SECONDS ?? 360));
-  initialReminderTimer = setTimeout(() => sendChatReminder(), 25_000);
+  const intervalSec = Math.max(300, Number(process.env.CHAT_REMINDER_SECONDS ?? 1500));
   reminderTimer = setInterval(() => sendChatReminder(), intervalSec * 1000);
 }
 
 function stopChatReminders() {
-  if (initialReminderTimer) {
-    clearTimeout(initialReminderTimer);
-    initialReminderTimer = null;
-  }
   if (reminderTimer) {
     clearInterval(reminderTimer);
     reminderTimer = null;

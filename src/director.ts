@@ -44,6 +44,12 @@ const ERA_GENERATORS: Array<{ template: string; label: string }> = [
 
 const HERO_TRAITS = ["strong", "agile", "tough", "giant", "fast", "regeneration", "veteran"];
 
+const AMBIENT_CHAMPIONS = [
+  "Kael", "Lyra", "Grom", "Thorin", "Vex", "Aria", "Drax", "Mira",
+  "Orin", "Sora", "Bram", "Zara", "Talia", "Ronan", "Nyx", "Cyrus",
+  "Freya", "Korg", "Alaric", "Sylvi",
+];
+
 function formatKingdom(raw?: string): string {
   if (!raw || raw.startsWith("nomads_")) return "Wilderness";
   return raw;
@@ -75,6 +81,7 @@ export class LiveDirector {
   private kingdomTourIndex = 0;
   private heroTourIndex = 0;
   private lastHeroRotateAt = 0;
+  private lastAmbientSpawnAt = 0;
   private trackedTopHeroId: string | null = null;
   private batchSupported = true;
   private kingdomSpeciesCache = new Map<string, string>();
@@ -135,8 +142,8 @@ export class LiveDirector {
     const userId = msg.userId || username.toLowerCase();
     const lower = text.toLowerCase();
 
-    // Quick vote: "1" | "2" | "3" | "4" or "!vote 1"
-    const voteMatch = lower.match(/^(?:!vote\s+)?([1-4])$/);
+    // Quick vote: "1" | "2" | "3" | "4" or "vote 1" / "!vote 1"
+    const voteMatch = lower.match(/^(?:!?vote\s+)?([1-4])$/);
     if (voteMatch) {
       const choice = voteMatch[1] as "1" | "2" | "3" | "4";
       const opt = this.state.castVote(userId, choice);
@@ -147,16 +154,22 @@ export class LiveDirector {
       return null;
     }
 
-    if (lower.startsWith("!spawn") || lower.startsWith("!join")) {
-      const arg = text.split(/\s+/).slice(1).join(" ").trim();
-      return this.handleSpawnCommand(userId, username, lower.startsWith("!join") ? "join" : "spawn", arg);
+    // Zero-symbol mobile-friendly join: "join", "join 1-4", "!join", "!join 1-4", or direct species word ("human", "elf", "orc", "dwarf")
+    const joinMatch = lower.match(/^!?join(?:\s+(.+))?$/);
+    if (joinMatch) {
+      const arg = (joinMatch[1] ?? "").trim();
+      return this.handleSpawnCommand(userId, username, "join", arg);
     }
 
-    if (lower === "!me" || lower === "!stats") {
+    if (PLAYABLE_SPECIES[lower]) {
+      return this.handleSpawnCommand(userId, username, "join", lower);
+    }
+
+    if (lower === "me" || lower === "!me" || lower === "stats" || lower === "!stats") {
       return this.handleMeCommand(userId, username);
     }
 
-    if (lower === "!cam" || lower === "!find") {
+    if (lower === "cam" || lower === "!cam" || lower === "find" || lower === "!find") {
       return this.handleCamCommand(userId, username);
     }
 
@@ -171,7 +184,7 @@ export class LiveDirector {
   ): Promise<string> {
     const existing = this.state.getViewerByUserId(userId);
     if (existing?.alive) {
-      const reply = `@${username} your hero is already alive (Age ${existing.age}, ${existing.kills} kills)! Type !cam to find them.`;
+      const reply = `@${username} your hero is already alive (Age ${existing.age}, ${existing.kills} kills)! Type cam to find them.`;
       this.hooks.onChatReply(username, reply);
       return reply;
     }
@@ -193,12 +206,14 @@ export class LiveDirector {
     let requestedSpecies: string | undefined;
     let targetKingdom: string | undefined;
 
-    if (mode === "spawn" && arg) {
+    if (arg) {
       const key = arg.toLowerCase().replace(/\s+/g, "_");
-      if (PLAYABLE_SPECIES[key]) requestedSpecies = PLAYABLE_SPECIES[key];
-      else targetKingdom = arg;
-    } else if (mode === "join" && arg) {
-      targetKingdom = arg;
+      if (PLAYABLE_SPECIES[key]) {
+        requestedSpecies = PLAYABLE_SPECIES[key];
+        targetKingdom = requestedSpecies;
+      } else {
+        targetKingdom = arg;
+      }
     }
 
     const loc = await this.pickSpawnLocation(targetKingdom);
@@ -282,7 +297,7 @@ export class LiveDirector {
 
     const hero = this.state.getViewerByUserId(userId);
     if (!hero) {
-      const reply = `@${username} you don't have a hero yet! Type !spawn or !join 1-4 to enter the world.`;
+      const reply = `@${username} you don't have a hero yet! Type join or join 1-4 to enter the world.`;
       this.hooks.onChatReply(username, reply);
       return reply;
     }
@@ -612,6 +627,17 @@ export class LiveDirector {
         } catch {
           // Non-fatal
         }
+      }
+
+      // Keep the world lively with in-game AI Champions when fewer than 3 heroes are alive (never posts to YouTube chat)
+      if (
+        !this.eraResetting &&
+        this.state.kingdoms.length > 0 &&
+        this.state.getLivingViewers().length < 3 &&
+        now - this.lastAmbientSpawnAt >= 32_000
+      ) {
+        this.lastAmbientSpawnAt = now;
+        await this.spawnAmbientChampion();
       }
 
       // Fetch live equipment for the single currently-spotlighted hero (1 lightweight call every 2.5s)
@@ -1067,10 +1093,10 @@ export class LiveDirector {
       this.state.cameraFocusLabel = `FOUNDING · ${label.toUpperCase()}`;
       this.emitState();
       await this.wb.cameraGoto(spot.x, spot.y, 44, 0.7);
-      // Drop 2 founders first so they light ONE bonfire, then add 10 blessed citizens right on that town
+      // Drop 2 founders first so they light ONE bonfire, then add blessed citizens (Elves get +2 for balance)
       await this.wb.spawnUnit(sp, spot.x, spot.y, 2);
       await new Promise((r) => setTimeout(r, 1300));
-      await this.wb.spawnUnit(sp, spot.x, spot.y, 10);
+      await this.wb.spawnUnit(sp, spot.x, spot.y, sp === "elf" ? 12 : 10);
       try {
         await this.wb.usePower("blessing", spot.x, spot.y, { radius: 8 });
       } catch {
@@ -1082,7 +1108,7 @@ export class LiveDirector {
     await this.ensureVerticalWindow();
     this.eraStartedAt = Date.now();
     this.eraHadMultipleSpecies = false;
-    this.state.addFeed("world", `Era #${this.eraNumber} (${picked.label}) began! Type !join 1-4!`);
+    this.state.addFeed("world", `Era #${this.eraNumber} (${picked.label}) began! Type join or join 1-4!`);
     await this.showWorldOverview(6);
     return { era: this.eraNumber, template: picked.template, label: picked.label };
   }
@@ -1586,6 +1612,62 @@ export class LiveDirector {
       // Non-fatal
     }
     return undefined;
+  }
+
+  /** Spawn an in-game AI Champion when fewer than 3 heroes are alive so the world is always lively on screen. */
+  private async spawnAmbientChampion(): Promise<void> {
+    try {
+      const usedNames = new Set(this.state.getLivingViewers().map((h) => h.username.toLowerCase()));
+      const candidates = AMBIENT_CHAMPIONS.filter((n) => !usedNames.has(n.toLowerCase()));
+      if (candidates.length === 0) return;
+      const name = candidates[Math.floor(Math.random() * candidates.length)];
+      const userId = `npc_champ_${name.toLowerCase()}_${Date.now()}`;
+
+      const loc = await this.pickSpawnLocation();
+      const species = loc.species ?? DEFAULT_SPECIES[Math.floor(Math.random() * DEFAULT_SPECIES.length)];
+      const spawned = await this.wb.spawnUnit(species, loc.x, loc.y, 1);
+      const unitId = spawned.unit_ids?.[0];
+      if (!unitId) return;
+
+      const trait = HERO_TRAITS[Math.floor(Math.random() * HERO_TRAITS.length)];
+      await this.wb.editUnit(unitId, {
+        name,
+        favorite: false,
+        add_traits: ["immortal", "immune", "blessed", "tough", "fire_proof", trait],
+        full_health: true,
+      });
+
+      let detail = null;
+      try {
+        detail = await this.wb.getUnit(unitId);
+      } catch {
+        // fallback
+      }
+
+      this.state.registerHero({
+        userId,
+        username: name,
+        unitId,
+        species,
+        trait,
+        alive: true,
+        spawnedAt: Date.now(),
+        x: detail?.x ?? loc.x,
+        y: detail?.y ?? loc.y,
+        age: detail?.age ?? 0,
+        level: detail?.level ?? 1,
+        kills: detail?.kills ?? 0,
+        health: detail?.health ?? 100,
+        healthMax: detail?.health_max ?? 100,
+        kingdom: formatKingdom(detail?.kingdom ?? loc.kingdom),
+        king: Boolean(detail?.king),
+        doing: detail?.doing ?? "Exploring",
+        traits: detail?.traits ?? [trait],
+        statuses: detail?.statuses ?? [],
+      });
+    } catch {
+      // Non-fatal
+    }
   }
 
   private async pickSpawnLocation(

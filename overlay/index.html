@@ -855,7 +855,7 @@
           <span style="color: var(--stone)">KILLS · AGE</span>
         </div>
         <div id="lb-rows">
-          <div class="lb-empty">Type !spawn in chat to join!</div>
+          <div class="lb-empty">Type join in chat to enter!</div>
         </div>
       </div>
     </div>
@@ -869,16 +869,16 @@
           </span>
         </div>
         <div class="cmd-list">
-          <div><span class="cmd-key">!spawn</span>Random Species</div>
-          <div><span class="cmd-key">!join 1-4</span>Pick Species</div>
+          <div><span class="cmd-key">join</span>Random Species</div>
+          <div><span class="cmd-key">join 1-4</span>Pick Species</div>
           <div><span class="cmd-key">1 - 4</span>Vote Disaster</div>
-          <div><span class="cmd-key">!me</span> / <span class="cmd-key">!cam</span>Stats & Cam</div>
+          <div><span class="cmd-key">me</span> / <span class="cmd-key">cam</span>Stats & Cam</div>
         </div>
       </div>
 
       <div class="wb-panel kingdoms-card">
         <div class="panel-head k-head-grid" style="margin-bottom:6px;padding-bottom:6px;">
-          <span>SPECIES (!JOIN)</span>
+          <span>SPECIES (JOIN 1-4)</span>
           <span style="color: var(--stone); text-align: right;">WINS</span>
           <span style="color: var(--stone); text-align: right;">POP</span>
         </div>
@@ -934,8 +934,9 @@
     </div>
 
     <div class="wb-panel-gold bottom-cta">
-      <span class="join-cmd-badge">!SPAWN</span>
-      <span>TO JOIN THE GAME</span>
+      <span>TYPE</span>
+      <span class="join-cmd-badge">JOIN</span>
+      <span>TO PLAY</span>
     </div>
   </div>
 
@@ -1176,7 +1177,7 @@
       renderGravestones(s.gravestones || []);
 
       if (!s.leaderboard || s.leaderboard.length === 0) {
-        lbRows.innerHTML = `<div class="lb-empty">Type !spawn in chat to enter!</div>`;
+        lbRows.innerHTML = `<div class="lb-empty">Type join in chat to enter!</div>`;
       } else {
         lbRows.innerHTML = s.leaderboard.map((h, i) => `
           <div class="lb-row">

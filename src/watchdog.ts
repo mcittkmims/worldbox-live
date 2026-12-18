@@ -168,7 +168,28 @@ export class StreamWatchdog {
           },
           overlay: true,
         });
+        await obs.request("SetInputMute", { inputName: "WorldBox Game", inputMuted: true }).catch(() => {});
       }
+
+      // Recreate WorldBox Audio (sck_audio_capture) so it attaches to the new WorldBox PID after any restart
+      await obs.request("RemoveInput", { inputName: "WorldBox Audio" }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 250));
+      await obs.request("CreateInput", {
+        sceneName: "Scene",
+        inputName: "WorldBox Audio",
+        inputKind: "sck_audio_capture",
+        inputSettings: { type: 1, application: "com.mkarpenko.worldbox" },
+        sceneItemEnabled: true,
+      }).catch(() => {});
+      await obs.request("SetInputMute", { inputName: "WorldBox Audio", inputMuted: false }).catch(() => {});
+      await obs.request("SetInputVolume", { inputName: "WorldBox Audio", inputVolumeDb: 4 }).catch(() => {});
+      await obs
+        .request("SetInputAudioMonitorType", {
+          inputName: "WorldBox Audio",
+          monitorType: "OBS_MONITORING_TYPE_NONE",
+        })
+        .catch(() => {});
+
       await obs.refreshOverlay();
       obs.close();
       return Boolean(wbWin);

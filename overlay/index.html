@@ -533,15 +533,15 @@
     .pwr-chip.cyan { color: #6ee7f7; }
 
     .bottom-cta {
-      padding: 20px 18px;
+      padding: 18px 16px;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 20px;
+      gap: 14px;
       font-family: "Rubik", sans-serif;
-      font-size: 44px;
+      font-size: 32px;
       font-weight: 900;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.4px;
       white-space: nowrap;
       color: #ffffff;
       text-shadow:
@@ -552,9 +552,21 @@
 
     .bottom-cta .join-cmd-badge {
       font-family: "Rubik", sans-serif;
-      font-size: 50px;
+      font-size: 38px;
       font-weight: 900;
-      padding: 6px 22px;
+      padding: 4px 16px;
+    }
+
+    .cam-badge {
+      background: #38bdf8;
+      color: var(--ink);
+      box-shadow: inset 3px 3px 0 #bae6fd, inset -3px -3px 0 #0284c7, 0 4px 0 var(--ink);
+      animation: pulseCam 1.6s steps(2, start) infinite;
+    }
+
+    @keyframes pulseCam {
+      0%, 100% { background: #38bdf8; }
+      50% { background: #7dd3fc; }
     }
 
     .bottom-row {
@@ -1011,9 +1023,10 @@
     </div>
 
     <div class="wb-panel-gold bottom-cta">
-      <span>TYPE</span>
       <span class="join-cmd-badge">JOIN</span>
-      <span>TO PLAY</span>
+      <span>TO PLAY ·</span>
+      <span class="join-cmd-badge cam-badge">CAM</span>
+      <span>TO FOLLOW</span>
     </div>
   </div>
 

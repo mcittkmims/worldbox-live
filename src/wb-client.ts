@@ -113,6 +113,7 @@ export class WorldBoxClient {
       name?: string;
       favorite?: boolean;
       add_traits?: string[];
+      remove_traits?: string[];
       add_statuses?: string[];
       full_health?: boolean;
     },

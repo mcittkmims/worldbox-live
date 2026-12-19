@@ -277,11 +277,13 @@ export class LiveDirector {
       name: username,
       favorite: false,
       add_traits: [...HERO_CORE_TRAITS, trait],
+      remove_traits: ["pacifist", "weak", "tiny", "unlucky", "cursed", "crippled"],
       full_health: true,
     });
-    // Equip a full high-tier starter kit + powerup levels so heroes have 500-900 HP and survive disasters!
+    // Equip full high-tier starter kit, wait 150ms for WorldBox to recalculate new 600-900 max HP, THEN top off to 100%!
     await this.wb.callTool("edit_items", { unit_id: unitId, give: rollStarterKit() }, 1500).catch(() => {});
-    await this.wb.usePower("powerup", loc.x, loc.y, { radius: 2, duration: 0.8 }).catch(() => {});
+    await this.wb.usePower("powerup", loc.x, loc.y, { radius: 2, duration: 0.5 }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 180));
     await this.wb.editUnit(unitId, { full_health: true }).catch(() => {});
 
     let detail = null;
@@ -1932,10 +1934,12 @@ export class LiveDirector {
         name,
         favorite: false,
         add_traits: [...HERO_CORE_TRAITS, trait],
+        remove_traits: ["pacifist", "weak", "tiny", "unlucky", "cursed", "crippled"],
         full_health: true,
       });
       await this.wb.callTool("edit_items", { unit_id: unitId, give: rollStarterKit() }, 1500).catch(() => {});
-      await this.wb.usePower("powerup", loc.x, loc.y, { radius: 2, duration: 0.7 }).catch(() => {});
+      await this.wb.usePower("powerup", loc.x, loc.y, { radius: 2, duration: 0.5 }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 180));
       await this.wb.editUnit(unitId, { full_health: true }).catch(() => {});
 
       let detail = null;

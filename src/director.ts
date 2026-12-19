@@ -1105,6 +1105,7 @@ export class LiveDirector {
     if (this.eraResetting) return;
     const activeSpecies = new Set<string>();
     for (const k of this.state.kingdoms) {
+      if ((k.cities ?? 0) <= 0 || (k.population ?? 0) <= 0) continue;
       const sp = this.kingdomSpeciesCache.get(k.id);
       if (sp && (DEFAULT_SPECIES as readonly string[]).includes(sp)) {
         activeSpecies.add(sp);
@@ -1116,10 +1117,12 @@ export class LiveDirector {
       return;
     }
 
-    // Trigger reset on Total Extinction (0 kingdoms left after 90s grace period) OR single surviving winner (>= 45s)
+    // Trigger reset on Total Extinction (0 kingdoms left after 90s) OR single surviving winner (>= 45s, or >= 60s even after a restart)
     const elapsed = Date.now() - this.eraStartedAt;
     const isTotalExtinction = activeSpecies.size === 0 && elapsed >= 90_000;
-    const isSingleWinner = this.eraHadMultipleSpecies && activeSpecies.size === 1 && elapsed >= 45_000;
+    const isSingleWinner =
+      activeSpecies.size === 1 &&
+      ((this.eraHadMultipleSpecies && elapsed >= 45_000) || elapsed >= 60_000);
     if (isTotalExtinction || isSingleWinner) {
       this.eraResetting = true;
 

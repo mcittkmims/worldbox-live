@@ -42,9 +42,21 @@ const ERA_GENERATORS: Array<{ template: string; label: string }> = [
   { template: "crescent", label: "Crescent Bay" },
 ];
 
-const HERO_TRAITS = ["strong", "agile", "tough", "giant", "fast", "regeneration", "veteran"];
+const HERO_TRAITS = ["agile", "fast", "lucky", "eagle_eyed", "savage", "ambitious"];
+const HERO_CORE_TRAITS = [
+  "immortal",
+  "immune",
+  "blessed",
+  "giant",
+  "tough",
+  "strong",
+  "regeneration",
+  "fire_proof",
+  "freeze_proof",
+  "veteran",
+];
 const STARTER_WEAPON_TYPES = ["sword", "bow", "axe", "spear", "hammer"];
-const STARTER_TIERS = ["bronze", "iron", "steel", "silver", "mythril"];
+const STARTER_TIERS = ["steel", "silver", "mythril", "adamantine"];
 const KILL_STREAK_MILESTONES = [3, 5, 10, 20, 35, 50];
 
 function rollStarterKit(): string[] {
@@ -264,12 +276,13 @@ export class LiveDirector {
     await this.wb.editUnit(unitId, {
       name: username,
       favorite: false,
-      add_traits: ["immortal", "immune", "blessed", "tough", "fire_proof", trait],
+      add_traits: [...HERO_CORE_TRAITS, trait],
       full_health: true,
     });
-    // Equip a full starter kit (weapon + armor + helmet + boots + accessories) + golden entrance flash!
+    // Equip a full high-tier starter kit + powerup levels so heroes have 500-900 HP and survive disasters!
     await this.wb.callTool("edit_items", { unit_id: unitId, give: rollStarterKit() }, 1500).catch(() => {});
-    await this.wb.usePower("powerup", loc.x, loc.y, { radius: 2 }).catch(() => {});
+    await this.wb.usePower("powerup", loc.x, loc.y, { radius: 2, duration: 0.8 }).catch(() => {});
+    await this.wb.editUnit(unitId, { full_health: true }).catch(() => {});
 
     let detail = null;
     try {
@@ -1918,10 +1931,12 @@ export class LiveDirector {
       await this.wb.editUnit(unitId, {
         name,
         favorite: false,
-        add_traits: ["immortal", "immune", "blessed", "tough", "fire_proof", trait],
+        add_traits: [...HERO_CORE_TRAITS, trait],
         full_health: true,
       });
       await this.wb.callTool("edit_items", { unit_id: unitId, give: rollStarterKit() }, 1500).catch(() => {});
+      await this.wb.usePower("powerup", loc.x, loc.y, { radius: 2, duration: 0.7 }).catch(() => {});
+      await this.wb.editUnit(unitId, { full_health: true }).catch(() => {});
 
       let detail = null;
       try {

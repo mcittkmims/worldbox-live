@@ -528,6 +528,16 @@ export class LiveDirector {
             const sp = await this.detectSpeciesAt(k.capital_x, k.capital_y);
             if (sp) this.kingdomSpeciesCache.set(k.id, sp);
           }
+          const detectedSp = this.kingdomSpeciesCache.get(k.id);
+          const targetName = detectedSp ? SPECIES_LABELS[detectedSp] : undefined;
+          if (targetName && k.name !== targetName) {
+            try {
+              await this.wb.callTool("edit_meta", { kind: "kingdom", id: k.id, name: targetName }, 1200);
+              k.name = targetName;
+            } catch {
+              // Non-fatal
+            }
+          }
         }
         await this.enforceWarRules();
         await this.enforceSingleKingdomPerSpecies();

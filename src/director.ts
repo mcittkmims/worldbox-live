@@ -273,13 +273,15 @@ export class LiveDirector {
     }
 
     const trait = HERO_TRAITS[Math.floor(Math.random() * HERO_TRAITS.length)];
-    await this.wb.editUnit(unitId, {
-      name: username,
-      favorite: false,
-      add_traits: [...HERO_CORE_TRAITS, trait],
-      remove_traits: ["pacifist", "weak", "tiny", "unlucky", "cursed", "crippled"],
-      full_health: true,
-    });
+    await this.wb
+      .editUnit(unitId, {
+        name: username,
+        favorite: false,
+        add_traits: [...HERO_CORE_TRAITS, trait],
+        remove_traits: ["pacifist", "weak", "tiny", "unlucky"],
+        full_health: true,
+      })
+      .catch((err) => console.warn("[Director] editUnit warning:", err instanceof Error ? err.message : err));
     // Equip full high-tier starter kit, wait 150ms for WorldBox to recalculate new 600-900 max HP, THEN top off to 100%!
     await this.wb.callTool("edit_items", { unit_id: unitId, give: rollStarterKit() }, 1500).catch(() => {});
     await this.wb.usePower("powerup", loc.x, loc.y, { radius: 2, duration: 0.5 }).catch(() => {});
@@ -1930,13 +1932,15 @@ export class LiveDirector {
       if (!unitId) return;
 
       const trait = HERO_TRAITS[Math.floor(Math.random() * HERO_TRAITS.length)];
-      await this.wb.editUnit(unitId, {
-        name,
-        favorite: false,
-        add_traits: [...HERO_CORE_TRAITS, trait],
-        remove_traits: ["pacifist", "weak", "tiny", "unlucky", "cursed", "crippled"],
-        full_health: true,
-      });
+      await this.wb
+        .editUnit(unitId, {
+          name,
+          favorite: false,
+          add_traits: [...HERO_CORE_TRAITS, trait],
+          remove_traits: ["pacifist", "weak", "tiny", "unlucky"],
+          full_health: true,
+        })
+        .catch(() => {});
       await this.wb.callTool("edit_items", { unit_id: unitId, give: rollStarterKit() }, 1500).catch(() => {});
       await this.wb.usePower("powerup", loc.x, loc.y, { radius: 2, duration: 0.5 }).catch(() => {});
       await new Promise((r) => setTimeout(r, 180));

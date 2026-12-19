@@ -880,7 +880,7 @@ export class LiveDirector {
     this.overviewUntil = now + seconds * 1000;
 
     let cx = 128;
-    let cy = 104;
+    let cy = 92;
     let zoom = 180;
     try {
       const cam = await this.wb.callTool<{ zoom_max?: number }>("camera_get");
@@ -889,13 +889,13 @@ export class LiveDirector {
       const ms = summary.map_size as { width?: number; height?: number } | string | undefined;
       if (typeof ms === "object" && ms?.width && ms?.height) {
         cx = Math.round(ms.width / 2);
-        // Shift camera center down (~0.41h) so the map sits higher up, cleanly above the bottom HUD dock
-        cy = Math.round(ms.height * 0.41);
+        // Shift camera center down (~0.36h) so the whole map sits cleanly in the upper-middle viewport above the bottom dock
+        cy = Math.round(ms.height * 0.36);
       } else if (typeof ms === "string" && ms.includes("x")) {
         const [w, h] = ms.split("x").map(Number);
         if (w && h) {
           cx = Math.round(w / 2);
-          cy = Math.round(h * 0.41);
+          cy = Math.round(h * 0.36);
         }
       }
     } catch {
@@ -1240,7 +1240,7 @@ export class LiveDirector {
     await this.wb.cameraFollow();
     await this.wb.callTool("set_map_mode", { mode: "none" });
     await this.wb.callTool("ui_set", { visible: false });
-    await this.wb.cameraGoto(128, 128, 210, 0.8);
+    await this.wb.cameraGoto(128, 92, 210, 0.8);
 
     // STAGE A: Intense ~18s Multi-Stage Apocalypse wiping out the whole world & population
     this.state.cameraFocusLabel = `APOCALYPSE · ENDING ERA #${endingEra}`;

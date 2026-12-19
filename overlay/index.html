@@ -753,30 +753,27 @@
     .hc-gear {
       display: flex;
       flex-wrap: wrap;
-      gap: 5px;
+      gap: 6px;
       margin-bottom: 6px;
     }
 
-    .wb-gear-pill {
+    .wb-gear-tile {
+      width: 32px;
+      height: 32px;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 2px 7px;
-      background: #1a1410;
-      border: 2px solid var(--ink);
-      box-shadow: inset 1px 1px 0 #3a2e23;
-      font-family: "Rubik", sans-serif;
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--parchment);
-      line-height: 1.2;
+      justify-content: center;
+      background: #1f1914;
+      border: 3px solid var(--ink);
+      box-shadow: inset 2px 2px 0 #3d3126, inset -2px -2px 0 #120e0b;
+      flex-shrink: 0;
     }
 
-    .wb-gear-dot {
-      width: 9px;
-      height: 9px;
-      border: 1.5px solid var(--ink);
-      flex-shrink: 0;
+    .wb-gear-tile svg {
+      width: 22px;
+      height: 22px;
+      shape-rendering: crispEdges;
+      display: block;
     }
 
     .hc-doing {
@@ -1227,24 +1224,47 @@
       const id = String(eq.item || "").toLowerCase();
       const rawName = String(eq.name || eq.item || "").replace(/[()]/g, "").trim();
       const matColors = {
-        adamantine: "#e0485a",
-        mythril: "#4fd1c5",
-        steel: "#cbd5e1",
-        iron: "#94a3b8",
-        silver: "#e2e8f0",
-        bronze: "#d97706",
-        copper: "#ea580c",
-        gold: "#f4c542",
-        leather: "#a16207",
-        wood: "#92400e",
-        stone: "#78716c",
-        bone: "#e7e5e4",
+        adamantine: ["#e0485a", "#ff8a98"],
+        mythril: ["#38b2ac", "#81e6d9"],
+        steel: ["#cbd5e1", "#f8fafc"],
+        iron: ["#94a3b8", "#cbd5e1"],
+        silver: ["#e2e8f0", "#ffffff"],
+        bronze: ["#d97706", "#fbbf24"],
+        copper: ["#ea580c", "#fb923c"],
+        gold: ["#f4c542", "#ffe885"],
+        leather: ["#a16207", "#ca8a04"],
+        wood: ["#92400e", "#b45309"],
+        stone: ["#78716c", "#a8a29e"],
+        bone: ["#d6d3d1", "#f5f5f4"],
       };
-      let color = "#d4d4d8";
-      for (const [m, c] of Object.entries(matColors)) {
-        if (id.includes(m) || rawName.toLowerCase().includes(m)) { color = c; break; }
+      let [c1, c2] = ["#cbd5e1", "#ffffff"];
+      for (const [m, pair] of Object.entries(matColors)) {
+        if (id.includes(m) || rawName.toLowerCase().includes(m)) { [c1, c2] = pair; break; }
       }
-      return `<span class="wb-gear-pill"><span class="wb-gear-dot" style="background:${color}"></span>${esc(rawName)}</span>`;
+      let svg = "";
+      if (id.includes("bow")) {
+        svg = `<svg viewBox="0 0 16 16"><path fill="${c1}" d="M4 2h3v2H5v8h2v2H4v-2H3V4h1z"/><path fill="${c2}" d="M7 3h1v10H7z"/><path fill="#f4ebd0" d="M8 7h5v2H8z"/><path fill="${c2}" d="M12 6h2v4h-2z"/></svg>`;
+      } else if (id.includes("axe")) {
+        svg = `<svg viewBox="0 0 16 16"><path fill="#8b5a2b" d="M3 12h2v2H3zm2-2h2v2H5zm2-2h2v2H7zm2-2h2v2H9z"/><path fill="${c1}" d="M7 2h6v5h-2v2H9V7H7z"/><path fill="${c2}" d="M11 2h2v5h-2z"/></svg>`;
+      } else if (id.includes("hammer")) {
+        svg = `<svg viewBox="0 0 16 16"><path fill="#8b5a2b" d="M3 12h2v2H3zm2-2h2v2H5zm2-2h2v2H7z"/><path fill="${c1}" d="M6 2h7v5H6z"/><path fill="${c2}" d="M7 3h5v2H7z"/></svg>`;
+      } else if (id.includes("spear")) {
+        svg = `<svg viewBox="0 0 16 16"><path fill="#8b5a2b" d="M2 13h2v1H2zm2-2h2v2H4zm2-2h2v2H6zm2-2h2v2H8z"/><path fill="${c1}" d="M10 2h4v4h-2v2h-2V6h2V4h-2z"/><path fill="${c2}" d="M12 2h2v2h-2z"/></svg>`;
+      } else if (id.includes("armor")) {
+        svg = `<svg viewBox="0 0 16 16"><path fill="${c1}" d="M3 3h3v2h4V3h3v4h-2v6H5V7H3z"/><path fill="${c2}" d="M5 4h2v3H5zm4 0h2v3H9z"/><path fill="#14100d" d="M6 8h4v1H6z"/></svg>`;
+      } else if (id.includes("helmet")) {
+        svg = `<svg viewBox="0 0 16 16"><path fill="${c1}" d="M4 3h8v2h2v6h-2v2h-2v-3H6v3H4v-2H2V5h2z"/><path fill="${c2}" d="M5 4h6v2H5z"/><path fill="#14100d" d="M4 8h8v2H4z"/></svg>`;
+      } else if (id.includes("boots")) {
+        svg = `<svg viewBox="0 0 16 16"><path fill="${c1}" d="M3 4h4v6h3v3H3zm7 2h3v4h2v3h-5z"/><path fill="${c2}" d="M4 5h2v4H4zm7 2h1v3h-1z"/></svg>`;
+      } else if (id.includes("ring")) {
+        svg = `<svg viewBox="0 0 16 16"><path fill="${c1}" d="M5 4h6v2H5zm-2 2h2v5H3zm8 0h2v5h-2zm-6 5h6v2H5z"/><path fill="${c2}" d="M6 3h4v2H6z"/></svg>`;
+      } else if (id.includes("amulet")) {
+        svg = `<svg viewBox="0 0 16 16"><path fill="#f4c542" d="M4 2h8v2h-2V3H6v1H4zm0 2h2v3H4zm6 0h2v3h-2z"/><path fill="${c1}" d="M5 7h6v5H5z"/><path fill="${c2}" d="M7 8h2v3H7z"/></svg>`;
+      } else {
+        // Sword / default weapon
+        svg = `<svg viewBox="0 0 16 16"><path fill="${c1}" d="M11 2h3v3h-1v1h-1v1h-1v1h-1v1H9v1H8V9h1V8h1V7h1V6h1V5h-1z"/><path fill="${c2}" d="M12 2h2v2h-2z"/><path fill="#f4c542" d="M5 8h2v1h1v2H7v-1H6v1H5V9H4V8z"/><path fill="#8b5a2b" d="M3 11h2v2H3zm-1 2h2v2H2z"/></svg>`;
+      }
+      return `<span class="wb-gear-tile" title="${esc(rawName)}">${svg}</span>`;
     }
 
     function renderState(s) {

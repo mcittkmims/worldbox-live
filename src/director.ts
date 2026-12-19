@@ -43,8 +43,23 @@ const ERA_GENERATORS: Array<{ template: string; label: string }> = [
 ];
 
 const HERO_TRAITS = ["strong", "agile", "tough", "giant", "fast", "regeneration", "veteran"];
-const STARTER_WEAPONS = ["sword_steel", "bow_steel", "axe_steel", "spear_steel", "hammer_steel"];
+const STARTER_WEAPON_TYPES = ["sword", "bow", "axe", "spear", "hammer"];
+const STARTER_TIERS = ["bronze", "iron", "steel", "silver", "mythril"];
 const KILL_STREAK_MILESTONES = [3, 5, 10, 20, 35, 50];
+
+function rollStarterKit(): string[] {
+  const pick = <T>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+  const wType = pick(STARTER_WEAPON_TYPES);
+  const kit = [
+    `${wType}_${pick(STARTER_TIERS)}`,
+    `armor_${pick(STARTER_TIERS)}`,
+    `helmet_${pick(STARTER_TIERS)}`,
+    `boots_${pick(STARTER_TIERS)}`,
+  ];
+  if (Math.random() < 0.65) kit.push(`ring_${pick(STARTER_TIERS)}`);
+  if (Math.random() < 0.5) kit.push(`amulet_${pick(STARTER_TIERS)}`);
+  return kit;
+}
 
 const AMBIENT_CHAMPIONS = [
   "Kael", "Lyra", "Grom", "Thorin", "Vex", "Aria", "Drax", "Mira",
@@ -251,9 +266,8 @@ export class LiveDirector {
       add_traits: ["immortal", "immune", "blessed", "tough", "fire_proof", trait],
       full_health: true,
     });
-    // Equip a real starter weapon + golden entrance flash so the hero is immediately battle-ready!
-    const starterWeapon = STARTER_WEAPONS[Math.floor(Math.random() * STARTER_WEAPONS.length)];
-    await this.wb.callTool("edit_items", { unit_id: unitId, give: [starterWeapon] }, 1500).catch(() => {});
+    // Equip a full starter kit (weapon + armor + helmet + boots + accessories) + golden entrance flash!
+    await this.wb.callTool("edit_items", { unit_id: unitId, give: rollStarterKit() }, 1500).catch(() => {});
     await this.wb.usePower("powerup", loc.x, loc.y, { radius: 2 }).catch(() => {});
 
     let detail = null;
@@ -1892,8 +1906,7 @@ export class LiveDirector {
         add_traits: ["immortal", "immune", "blessed", "tough", "fire_proof", trait],
         full_health: true,
       });
-      const starterWeapon = STARTER_WEAPONS[Math.floor(Math.random() * STARTER_WEAPONS.length)];
-      await this.wb.callTool("edit_items", { unit_id: unitId, give: [starterWeapon] }, 1500).catch(() => {});
+      await this.wb.callTool("edit_items", { unit_id: unitId, give: rollStarterKit() }, 1500).catch(() => {});
 
       let detail = null;
       try {

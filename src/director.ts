@@ -101,6 +101,7 @@ export class LiveDirector {
   private lastAmbientSpawnAt = 0;
   private lastWarCheckAt = 0;
   private lastCommentatorAt = 0;
+  private lastReinforceAt = 0;
   private commentatorIndex = 0;
   private lastCountdownRoundSpoken = -1;
   private powerCooldowns = new Map<string, number>();
@@ -696,6 +697,18 @@ export class LiveDirector {
         this.speakLiveCommentary();
       }
 
+      // Fast Population Growth Pulse: keep living kingdoms beefy (50-150+ pop) despite 30s disasters (never revives dead kingdoms!)
+      if (!this.eraResetting && now - this.lastReinforceAt >= 35_000) {
+        this.lastReinforceAt = now;
+        for (const k of this.state.kingdoms) {
+          const sp = this.kingdomSpeciesCache.get(k.id);
+          if (sp && k.population > 0 && k.population < 45 && k.capital_x !== undefined && k.capital_y !== undefined) {
+            await this.wb.spawnUnit(sp, k.capital_x, k.capital_y, 6).catch(() => {});
+            await this.wb.usePower("blessing", k.capital_x, k.capital_y, { radius: 8 }).catch(() => {});
+          }
+        }
+      }
+
       // Keep the world lively with in-game AI Champions when fewer than 3 heroes are alive (never posts to YouTube chat)
       if (
         !this.eraResetting &&
@@ -803,34 +816,31 @@ export class LiveDirector {
 
         switch (winner.id) {
           case "meteorite":
-            for (let m = 0; m < 4; m++) {
-              const mx = Math.max(12, Math.min(244, target.x + Math.round((Math.random() - 0.5) * 26)));
-              const my = Math.max(12, Math.min(244, target.y + Math.round((Math.random() - 0.5) * 26)));
+            for (let m = 0; m < 2; m++) {
+              const mx = Math.max(12, Math.min(244, target.x + Math.round((Math.random() - 0.5) * 20)));
+              const my = Math.max(12, Math.min(244, target.y + Math.round((Math.random() - 0.5) * 20)));
               await this.wb.usePower("meteorite", mx, my);
-              await new Promise((r) => setTimeout(r, 320));
+              await new Promise((r) => setTimeout(r, 340));
             }
             break;
           case "tornado":
             await this.wb.usePower("tornado", target.x, target.y);
-            await this.wb.usePower("tornado", Math.min(244, target.x + 12), Math.max(12, target.y - 10));
             break;
           case "mad_thoughts":
-            await this.wb.usePower("madness", target.x, target.y, { radius: 10 });
+            await this.wb.usePower("madness", target.x, target.y, { radius: 8 });
             break;
           case "dragon_attack":
-            await this.wb.spawnUnit("dragon", target.x, target.y, 2);
+            await this.wb.spawnUnit("dragon", target.x, target.y, 1);
             break;
           case "zombie_plague":
-            // Localized 6-zombie raid so kingdoms can fight back and heroes rack up kills!
-            await this.wb.spawnUnit("zombie", target.x, target.y, 6);
+            // Localized 5-zombie raid so kingdoms can fight back and heroes rack up kills!
+            await this.wb.spawnUnit("zombie", target.x, target.y, 5);
             break;
           case "lightning_storm":
-            await this.wb.usePower("lightning", target.x, target.y, { radius: 14, spacing: 3, duration: 2.2 });
+            await this.wb.usePower("lightning", target.x, target.y, { radius: 10, spacing: 4, duration: 1.5 });
             break;
           case "earthquake":
             await this.wb.usePower("earthquake", target.x, target.y);
-            await new Promise((r) => setTimeout(r, 400));
-            await this.wb.usePower("earthquake", Math.min(244, target.x + 10), Math.max(12, target.y - 8));
             break;
           case "blessing_rain":
             await this.wb.usePower("cloud_magic", target.x, target.y, { radius: 10, spacing: 4 });
@@ -929,7 +939,9 @@ export class LiveDirector {
       await this.wb.callTool("set_world_law", { id: "world_law_rebellions", enabled: false });
       await this.wb.callTool("set_world_law", { id: "world_law_border_stealing", enabled: true });
       await this.wb.callTool("set_world_law", { id: "world_law_kingdom_expansion", enabled: true });
-      await this.wb.callTool("set_world_law", { id: "world_law_civ_limit_population_100", enabled: true });
+      await this.wb.callTool("set_world_law", { id: "world_law_civ_limit_population_100", enabled: false });
+      await this.wb.callTool("set_world_law", { id: "world_law_hunger", enabled: false });
+      await this.wb.callTool("set_world_law", { id: "world_law_old_age", enabled: false });
       await this.wb.callTool("set_world_law", { id: "world_law_diplomacy", enabled: true });
       await this.wb.callTool("set_world_law", { id: "world_law_disasters_nature", enabled: false });
       await this.wb.callTool("set_world_law", { id: "world_law_disasters_other", enabled: false });
@@ -1260,10 +1272,10 @@ export class LiveDirector {
       this.state.cameraFocusLabel = `FOUNDING · ${label.toUpperCase()}`;
       this.emitState();
       await this.wb.cameraGoto(spot.x, spot.y, 44, 0.7);
-      // Drop 2 founders first so they light ONE bonfire, then add blessed citizens (Elves get +2 for balance)
+      // Drop 2 founders first so they light ONE bonfire, then add 18 blessed citizens (20 total!) so empires grow huge
       await this.wb.spawnUnit(sp, spot.x, spot.y, 2);
       await new Promise((r) => setTimeout(r, 1300));
-      await this.wb.spawnUnit(sp, spot.x, spot.y, sp === "elf" ? 12 : 10);
+      await this.wb.spawnUnit(sp, spot.x, spot.y, sp === "elf" ? 20 : 18);
       try {
         await this.wb.usePower("blessing", spot.x, spot.y, { radius: 8 });
       } catch {
